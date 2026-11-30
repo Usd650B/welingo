@@ -612,7 +612,7 @@ export function AdminDashboardView() {
                   <span
                     className={`rounded-full px-3 py-1 text-xs font-medium ${
                       data.translationEngine.worker.ready
-                        ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                        ? "bg-[var(--brand)] text-[var(--brand-fg)]"
                         : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
                     }`}
                   >
@@ -739,7 +739,7 @@ export function AdminDashboardView() {
                             <span
                               className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                                 active
-                                  ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                                  ? "bg-[var(--brand)] text-[var(--brand-fg)]"
                                   : "bg-[var(--bg-surface)] text-[var(--text-muted)]"
                               }`}
                             >
@@ -1420,7 +1420,7 @@ export function AdminDashboardView() {
                     key={plan.id}
                     className={`rounded-2xl border p-4 text-xs ${
                       plan.recommended
-                        ? "border-[var(--brand-border)] bg-[var(--brand-soft)]"
+                        ? "border-[var(--brand)] bg-[var(--bg-main)]"
                         : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
                     }`}
                   >

@@ -222,7 +222,7 @@ async function dispatchEmail(payload: {
 function wrapHtml(title: string, bodyHtml: string): string {
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #171717; max-width: 560px; margin: 0 auto; padding: 24px;">
-      <p style="font-size: 18px; font-weight: 600; color: #568203; margin: 0 0 16px;">${escapeHtml(title)}</p>
+      <p style="font-size: 18px; font-weight: 600; color: #365314; margin: 0 0 16px;">${escapeHtml(title)}</p>
       ${bodyHtml}
       <p style="font-size: 12px; color: #676767; margin: 28px 0 0; border-top: 1px solid #E5E5E5; padding-top: 14px;">
         WeLingo · One conversation. Many languages.

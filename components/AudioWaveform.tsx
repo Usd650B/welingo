@@ -6,7 +6,7 @@ const BAR_PROFILE = [
 ] as const;
 
 /**
- * 25 rounded vertical Avocado Green bars responding strictly to real audio amplitude.
+ * 25 rounded vertical Electric Lime bars responding strictly to real audio amplitude.
  * Settles into a calm resting line when no speech is detected.
  */
 export function AudioWaveform({

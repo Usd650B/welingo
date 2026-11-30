@@ -111,7 +111,7 @@ function MiniPhoneFrame({
         </p>
       </div>
 
-      {/* Central Concentric Avocado Microphone */}
+      {/* Central concentric lime microphone */}
       <div className="mt-5 flex flex-col items-center">
         <div className="relative flex h-[112px] w-[112px] items-center justify-center">
           <motion.span
@@ -174,7 +174,7 @@ function MiniPhoneFrame({
           {language}
         </p>
 
-        {/* Active Avocado Waveform */}
+        {/* Active lime waveform */}
         <div
           aria-hidden="true"
           className="mt-3 flex h-7 items-center justify-center gap-[3px]"

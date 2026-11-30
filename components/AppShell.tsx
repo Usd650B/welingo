@@ -294,13 +294,13 @@ export function AppShell({
               onClick={() => handleNavClick(item, isDrawer)}
               className={`flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition ${
                 active
-                  ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                  ? "bg-[var(--brand)] text-[var(--brand-fg)]"
                   : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
               }`}
             >
               <Icon
                 className={`h-[18px] w-[18px] shrink-0 ${
-                  active ? "text-[var(--brand)]" : "text-[var(--text-secondary)]"
+                  active ? "text-[var(--brand-fg)]" : "text-[var(--text-secondary)]"
                 }`}
                 strokeWidth={1.8}
               />

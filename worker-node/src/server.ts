@@ -17,7 +17,14 @@
  */
 
 import http from "node:http";
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  getOpenAIBudgetStatus,
+  consumeOpenAIBudget,
+  releaseOpenAIBudget,
+  reserveOpenAIBudget,
+  settleOpenAIBudget,
+} from "./budget.js";
 import { AccessToken } from "livekit-server-sdk";
 import {
   AudioFrame,
@@ -66,7 +73,6 @@ const WORKER_SECRET = process.env.WORKER_AUTH_SECRET || "";
 const LIVEKIT_URL = process.env.LIVEKIT_URL || "";
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || "";
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || "";
-
 type RoomMember = {
   id: string;
   name: string;
@@ -187,6 +193,9 @@ class RoomMediaSession {
   >();
   // Active OpenAI streaming sessions for the current speaking turn (1 per unique group)
   private readonly activeStreams = new Map<string, LiveTranslationStreamSession>();
+  private readonly budgetReservations = new Map<string, string>();
+  private attemptedTurnId: string | null = null;
+  private budgetStoppedTurnId: string | null = null;
 
   constructor(initial: ServerRoomState, config: EngineControlConfig) {
     this.roomId = initial.id;
@@ -299,8 +308,24 @@ class RoomMediaSession {
 
         const pcmBuf = int16ToPcmBuffer(pcm24k);
         // Feed continuous audio to active streams (dedicated model needs continuous frames during pauses)
-        for (const sess of this.activeStreams.values()) {
+        for (const [groupKey, sess] of this.activeStreams) {
           if (isSpeech || this.silenceHangoverFrames > 0) {
+            const reservationKey = this.budgetReservations.get(groupKey);
+            if (
+              reservationKey &&
+              !(await consumeOpenAIBudget(reservationKey, frameMs / 1000))
+            ) {
+              const turnId = this.activeTurnId;
+              if (turnId && this.budgetStoppedTurnId !== turnId) {
+                this.budgetStoppedTurnId = turnId;
+                void this.reportError(
+                  "DAILY_OPENAI_BUDGET_REACHED",
+                  "The configured daily OpenAI budget has been reached."
+                );
+                this.finishingTurn = this.finishActiveTurn();
+              }
+              break;
+            }
             sess.sendPcm24k(pcmBuf, isSpeech);
           }
         }
@@ -344,8 +369,10 @@ class RoomMediaSession {
   }
 
   private async startTurn(state: ServerRoomState): Promise<void> {
+    if (!state.turnId || this.attemptedTurnId === state.turnId) return;
+    this.attemptedTurnId = state.turnId;
     const speaker = state.members.find((m) => m.id === state.active);
-    if (!speaker || !state.turnId) return;
+    if (!speaker) return;
 
     const sourceCode = normalizeLanguageCode(speaker.speaking) ?? "en";
     const listenerGroups = groupActiveListeners(
@@ -372,6 +399,45 @@ class RoomMediaSession {
       return;
     }
 
+    const reservationKeys: string[] = [];
+    try {
+      for (const group of listenerGroups) {
+        const key = `${this.roomId}:${state.turnId}:${group.key}`;
+        if (!(await reserveOpenAIBudget(key))) {
+          await Promise.all(
+            reservationKeys.map((reservedKey) =>
+              releaseOpenAIBudget(reservedKey)
+            )
+          );
+          for (const group of listenerGroups) {
+            this.budgetReservations.delete(group.key);
+          }
+          this.budgetStoppedTurnId = state.turnId;
+          void this.reportError(
+            "DAILY_OPENAI_BUDGET_REACHED",
+            "The configured daily OpenAI budget has been reached."
+          );
+          return;
+        }
+        reservationKeys.push(key);
+        this.budgetReservations.set(group.key, key);
+      }
+    } catch (err) {
+      await Promise.all(
+        reservationKeys.map((key) => releaseOpenAIBudget(key))
+      );
+      for (const group of listenerGroups) {
+        this.budgetReservations.delete(group.key);
+      }
+      void this.reportError(
+        "OPENAI_BUDGET_STATE_ERROR",
+        err instanceof Error
+          ? err.message
+          : "Could not reserve the daily OpenAI budget."
+      );
+      return;
+    }
+
     // Pre-flight atomic wallet reservation
     let funded = new Set<string>();
     try {
@@ -387,10 +453,22 @@ class RoomMediaSession {
         reserveSeconds: 30,
       });
       if (!reservation.allowed || !reservation.fundedListeners?.length) {
+        await Promise.all(
+          reservationKeys.map((key) => releaseOpenAIBudget(key))
+        );
+        for (const group of listenerGroups) {
+          this.budgetReservations.delete(group.key);
+        }
         return;
       }
       funded = new Set(reservation.fundedListeners);
     } catch (err) {
+      await Promise.all(
+        reservationKeys.map((key) => releaseOpenAIBudget(key))
+      );
+      for (const group of listenerGroups) {
+        this.budgetReservations.delete(group.key);
+      }
       void this.reportError(
         "WALLET_RESERVATION_ERROR",
         err instanceof Error ? err.message : "Could not reserve minutes."
@@ -409,7 +487,14 @@ class RoomMediaSession {
     await Promise.all(
       listenerGroups.map(async (group) => {
         const fundedInGroup = group.listenerIds.filter((uid) => funded.has(uid));
-        if (fundedInGroup.length === 0) return;
+        if (fundedInGroup.length === 0) {
+          const reservationKey = this.budgetReservations.get(group.key);
+          if (reservationKey) {
+            await releaseOpenAIBudget(reservationKey);
+            this.budgetReservations.delete(group.key);
+          }
+          return;
+        }
 
         const route = defaultTranslationProvider.resolveRoute({
           sourceLanguage: sourceCode,
@@ -420,6 +505,11 @@ class RoomMediaSession {
         });
 
         if (route.kind === "unavailable" || route.kind === "direct_original") {
+          const reservationKey = this.budgetReservations.get(group.key);
+          if (reservationKey) {
+            await releaseOpenAIBudget(reservationKey);
+            this.budgetReservations.delete(group.key);
+          }
           if (route.kind === "unavailable") {
             void this.reportError("DIRECTION_UNAVAILABLE", route.reason);
           }
@@ -442,12 +532,24 @@ class RoomMediaSession {
             void this.reportError(code, msg);
           },
         });
-        if (!session) return;
+        if (!session) {
+          const reservationKey = this.budgetReservations.get(group.key);
+          if (reservationKey) {
+            await releaseOpenAIBudget(reservationKey);
+            this.budgetReservations.delete(group.key);
+          }
+          return;
+        }
 
         try {
           await session.connect();
           this.activeStreams.set(group.key, session);
         } catch (err) {
+          const reservationKey = this.budgetReservations.get(group.key);
+          if (reservationKey) {
+            await releaseOpenAIBudget(reservationKey);
+            this.budgetReservations.delete(group.key);
+          }
           void this.reportError(
             "OPENAI_CONNECT_FAILED",
             err instanceof Error
@@ -473,6 +575,24 @@ class RoomMediaSession {
         try {
           const m = await sess.finishTurn();
           metricsByGroup.set(groupKey, m);
+          const reservationKey = this.budgetReservations.get(groupKey);
+          if (reservationKey) {
+            try {
+              await settleOpenAIBudget(
+                reservationKey,
+                m.estimatedProviderCostUsd,
+                m.providerAudioSeconds
+              );
+              this.budgetReservations.delete(groupKey);
+            } catch (error) {
+              void this.reportError(
+                "OPENAI_BUDGET_SETTLEMENT_ERROR",
+                error instanceof Error
+                  ? error.message
+                  : "Could not settle daily OpenAI usage."
+              );
+            }
+          }
         } finally {
           await sess.close();
         }
@@ -671,8 +791,11 @@ async function fetchAuthorityState(roomId: string): Promise<{
   const config: EngineControlConfig = {
     emergencyShutdown: Boolean(data.emergencyShutdown),
     maxConcurrentSessions:
-      es?.maxConcurrentSessions ??
-      Number(process.env.MAX_CONCURRENT_SESSIONS || 50),
+      Math.min(
+        es?.maxConcurrentSessions ??
+          Number(process.env.MAX_CONCURRENT_SESSIONS || 1),
+        Number(process.env.MAX_CONCURRENT_SESSIONS || 1)
+      ),
     modelsConfig: {
       ...envModels,
       fallbackEnabled:
@@ -747,6 +870,7 @@ const server = http.createServer(async (req, res) => {
       provider: "openai",
       activeRooms: roomSessions.size,
       activeOpenAISessions: countGlobalOpenAISessions(),
+      openAIBudget: await getOpenAIBudgetStatus(),
       models: envModels,
       timestamp: new Date().toISOString(),
     });
@@ -791,6 +915,12 @@ const server = http.createServer(async (req, res) => {
     if (!isAuthorizedRequest(req)) {
       return sendJson(res, 403, { error: "Worker authorization required." });
     }
+    const budgetKey = `qa:${randomUUID()}`;
+    if (!(await reserveOpenAIBudget(budgetKey))) {
+      return sendJson(res, 429, {
+        error: "The configured daily OpenAI budget has been reached.",
+      });
+    }
     try {
       const body = (await readJsonBody(req)) as {
         sourceLanguage?: string;
@@ -806,8 +936,14 @@ const server = http.createServer(async (req, res) => {
         allowFallbackProbe: Boolean(body.allowFallbackProbe),
         preferQualityFallback: Boolean(body.preferQualityFallback),
       });
+      await settleOpenAIBudget(
+        budgetKey,
+        result.estimatedProviderCostUsd,
+        result.outputAudioBytes / (OPENAI_SAMPLE_RATE * 2)
+      );
       return sendJson(res, 200, result);
     } catch (err) {
+      await releaseOpenAIBudget(budgetKey);
       return sendJson(res, 500, {
         error: err instanceof Error ? err.message : "QA evaluation failed.",
       });

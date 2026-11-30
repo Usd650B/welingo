@@ -375,7 +375,7 @@ function HomeViewInner({ config }: { config: PublicAppConfig }) {
             </div>
           )}
 
-          {/* Centerpiece Circular Avocado Green Microphone Button */}
+          {/* Centerpiece circular Electric Lime microphone button */}
           <div className="mt-10 flex flex-col items-center sm:mt-12">
             <div className="relative flex h-[156px] w-[156px] items-center justify-center sm:h-[172px] sm:w-[172px]">
               <span

@@ -8,7 +8,8 @@
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/worker.test.ts",
+    "test": "tsx --test src/worker.test.ts src/budget.test.ts",
+    "verify-models": "tsx src/verify-models.ts",
     "qa": "tsx src/qa-harness.ts"
   },
   "engines": {

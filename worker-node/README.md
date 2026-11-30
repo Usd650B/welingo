@@ -34,7 +34,9 @@ OPENAI_LIVE_TRANSCRIPTION_MODEL=gpt-live-transcribe
 OPENAI_TRANSCRIPTION_MODEL=gpt-transcribe
 OPENAI_FALLBACK_ENABLED=false
 OPENAI_IDLE_TIMEOUT_MS=45000
-MAX_CONCURRENT_SESSIONS=50
+OPENAI_DAILY_BUDGET_USD=1
+OPENAI_TURN_RESERVATION_USD=0.3
+MAX_CONCURRENT_SESSIONS=1
 ```
 
 ## Deploy to Railway
@@ -45,12 +47,42 @@ MAX_CONCURRENT_SESSIONS=50
 4. Set `WORKER_URL=https://<your-railway-service>.up.railway.app` and the matching `WORKER_AUTH_SECRET` in Vercel.
 5. Verify `GET https://<your-railway-service>.up.railway.app/health` returns `ready: true`.
 
-## Local Development & QA
+## Local Windows MVP Development (No Paid Backend Hosting)
 
-```bash
+The worker creates outbound WebSocket connections to LiveKit and OpenAI. A free temporary Cloudflare Tunnel exposes only the local worker endpoint to Vercel, so no inbound router or public server is required.
+
+From PowerShell:
+
+```powershell
+cd C:\Users\mabessa\OneDrive\Documents\WeLingo
+
+# Install worker dependencies
 cd worker-node
 npm install
+
+# Terminal 1: start the real LiveKit/OpenAI worker
+.\start-local.ps1 -AppUrl "https://welingo.vercel.app" -Port 8765
+
+# Terminal 2: create a temporary public URL for Vercel
+.\start-tunnel.ps1 -Port 8765
+```
+
+Copy the HTTPS `https://*.trycloudflare.com` URL printed by Cloudflare into Vercel as `WORKER_URL`, set `WORKER_AUTH_SECRET` to the same value in `.env.local`, set `WELINGO_MODE=live`, and redeploy Vercel. The worker must also be configured with `NEXT_PUBLIC_APP_URL=https://welingo.vercel.app`; `start-local.ps1` sets this automatically.
+
+Keep both terminals running while testing deployed users. The tunnel URL is temporary and changes whenever the tunnel restarts. `/health` and `/capabilities` are public health endpoints; `/rooms/sync` and `/qa/evaluate` require `WORKER_AUTH_SECRET`.
+
+The worker keeps a UTC-day spend ledger at `%USERPROFILE%\.welingo\openai-daily-budget.json` (override with `OPENAI_BUDGET_STATE_PATH`). It reserves `$0.30` per translation turn, meters every submitted audio frame at a conservative `$0.50/minute` estimate, and starts with one concurrent Realtime session. It closes the active translation stream when the `$1/day` estimate is exhausted and settles the reservation against reported provider usage. This is an application-side estimate, not an OpenAI billing hard stop; set the OpenAI Project's own budget/alert in its dashboard as an additional guard.
+
+Verify that each configured model can open and configure a Realtime session without sending speech audio:
+
+```powershell
+.\start-local.ps1 -AppUrl "https://welingo.vercel.app" -VerifyModels
+```
+
+### QA
+
+```powershell
+cd worker-node
 npm test
-npm run qa      # Runs priority bidirectional QA evaluation suite
-npm run start
+npm run qa
 ```

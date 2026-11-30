@@ -372,7 +372,7 @@ export function CallScreen({
           onOpenParticipants={() => setParticipantsOpen(true)}
         />
 
-        {/* Center Hero: Concentric Avocado Microphone -> Preferred Language -> 25-bar Waveform */}
+        {/* Center Hero: Concentric Lime Microphone -> Preferred Language -> 25-bar Waveform */}
         <main className="flex flex-col items-center justify-center">
           <ConversationMicrophone
             state={micState}

@@ -40,7 +40,7 @@ export function ConversationMicrophone({
   const outerScale = speakingAudioActive ? 1 + clamped * 0.16 : 1;
   const middleScale = speakingAudioActive ? 1 + clamped * 0.11 : 1;
 
-  // Inner circle styling per state (Avocado Green brand identity + theme-aware neutral states)
+  // Inner circle styling per state using theme-aware Electric Lime brand tokens.
   const innerCircleClass = isSpeaking
     ? "bg-[var(--brand)] text-[var(--brand-fg)] shadow-[var(--shadow-md)]"
     : isListening
@@ -53,7 +53,7 @@ export function ConversationMicrophone({
 
   return (
     <div className="flex flex-col items-center">
-      {/* Subtle concentric Soft Avocado rings around central microphone */}
+      {/* Subtle concentric lime rings around the central microphone */}
       <div className="relative flex h-[188px] w-[188px] items-center justify-center sm:h-[236px] sm:w-[236px] [@media(max-height:540px)]:h-[144px] [@media(max-height:540px)]:w-[144px]">
         {/* Outer concentric ring */}
         <motion.span
@@ -70,7 +70,7 @@ export function ConversationMicrophone({
               ? { duration: 3, repeat: Infinity, ease: "easeInOut" }
               : { duration: 0.16, ease: "easeOut" }
           }
-          className="pointer-events-none absolute inset-0 rounded-full bg-[var(--brand-soft)]"
+          className="pointer-events-none absolute inset-0 rounded-full bg-[var(--bg-sidebar)]"
         />
 
         {/* Middle concentric ring */}
@@ -88,7 +88,7 @@ export function ConversationMicrophone({
               ? { duration: 3, repeat: Infinity, ease: "easeInOut", delay: 0.18 }
               : { duration: 0.14, ease: "easeOut" }
           }
-          className="pointer-events-none absolute h-[148px] w-[148px] rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] sm:h-[188px] sm:w-[188px] [@media(max-height:540px)]:h-[116px] [@media(max-height:540px)]:w-[116px]"
+          className="pointer-events-none absolute h-[148px] w-[148px] rounded-full border border-[var(--brand-border)] bg-[var(--bg-main)] sm:h-[188px] sm:w-[188px] [@media(max-height:540px)]:h-[116px] [@media(max-height:540px)]:w-[116px]"
         />
 
         {/* Inner microphone circle */}

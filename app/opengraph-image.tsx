@@ -26,11 +26,11 @@ export default function OpenGraphImage() {
               width: "44px",
               height: "44px",
               borderRadius: "12px",
-              background: "#568203",
+              background: "#B6F500",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#FFFFFF",
+              color: "#171717",
               fontSize: "24px",
               fontWeight: 700,
             }}
@@ -56,7 +56,7 @@ export default function OpenGraphImage() {
               fontWeight: 600,
               letterSpacing: "0.08em",
               textTransform: "uppercase",
-              color: "#568203",
+              color: "#365314",
             }}
           >
             One conversation. Many languages.
@@ -98,7 +98,7 @@ export default function OpenGraphImage() {
           }}
         >
           <span>Kiswahili · English · French · Arabic · Portuguese</span>
-          <span style={{ color: "#568203", fontWeight: 600 }}>
+          <span style={{ color: "#365314", fontWeight: 600 }}>
             Free registration · Paid translation
           </span>
         </div>

@@ -158,7 +158,7 @@ export function LanguagePickerList({
                   onClick={() => choose(lang.code)}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                     selected
-                      ? "border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                      ? "border-[var(--brand)] bg-[var(--brand)] text-[var(--brand-fg)]"
                       : "border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                   }`}
                 >
@@ -189,7 +189,7 @@ export function LanguagePickerList({
                 onClick={() => choose(lang.code)}
                 className={`flex min-h-[50px] w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition disabled:opacity-60 ${
                   selected
-                    ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
+                    ? "bg-[var(--brand)] text-[var(--brand-fg)]"
                     : "hover:bg-[var(--bg-hover)]"
                 }`}
               >

@@ -80,7 +80,7 @@ const THEME_CARDS: readonly {
   {
     id: "light",
     label: "Light",
-    description: "Clean white workspace with Avocado Green accents",
+    description: "Clean white workspace with Electric Lime accents",
     icon: Sun,
   },
   {

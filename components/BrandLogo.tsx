@@ -25,20 +25,20 @@ export function BrandSymbol({
           <path d="M15 4H31A11 11 0 0 1 42 15V22A11 11 0 0 1 31 33H18L9.2 40.2C8.1 41.1 6.7 40.2 7 38.8L8.6 31.8A11 11 0 0 1 4 22.8V15A11 11 0 0 1 15 4Z" />
         </clipPath>
       </defs>
-      {/* Left voice bubble — Primary Avocado Green */}
+      {/* Lime and deep green voice bubbles */}
       <path
-        fill="#568203"
+        fill="var(--brand-deep)"
         d="M15 4H31A11 11 0 0 1 42 15V22A11 11 0 0 1 31 33H18L9.2 40.2C8.1 41.1 6.7 40.2 7 38.8L8.6 31.8A11 11 0 0 1 4 22.8V15A11 11 0 0 1 15 4Z"
       />
-      {/* Right voice bubble — Fresh Avocado */}
+      {/* Right voice bubble */}
       <path
-        fill="#A8C66C"
+        fill="var(--brand)"
         d="M33 14H49A11 11 0 0 1 60 25V31.8A11 11 0 0 1 55.4 40.8L57 47.8C57.3 49.2 55.9 50.1 54.8 49.2L46 42H33A11 11 0 0 1 22 31V25A11 11 0 0 1 33 14Z"
       />
-      {/* Overlap — Dark Avocado */}
+      {/* Overlap — deep green */}
       <path
         clipPath={`url(#${clipId})`}
-        fill="#344D16"
+        fill="var(--brand-deep)"
         d="M33 14H49A11 11 0 0 1 60 25V31.8A11 11 0 0 1 55.4 40.8L57 47.8C57.3 49.2 55.9 50.1 54.8 49.2L46 42H33A11 11 0 0 1 22 31V25A11 11 0 0 1 33 14Z"
       />
       {/* Crisp white waveform bars */}

@@ -1,0 +1,31 @@
+services:
+  welingo-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: welingo-audio-worker
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      NEXT_PUBLIC_APP_URL: "${NEXT_PUBLIC_APP_URL}"
+      WORKER_AUTH_SECRET: "${WORKER_AUTH_SECRET}"
+      LIVEKIT_URL: "${LIVEKIT_URL}"
+      LIVEKIT_API_KEY: "${LIVEKIT_API_KEY}"
+      LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET}"
+      SPEECH_PROVIDER: "${SPEECH_PROVIDER:-azure}"
+      TRANSLATION_PROVIDER: "${TRANSLATION_PROVIDER:-azure}"
+      TTS_PROVIDER: "${TTS_PROVIDER:-azure}"
+      AZURE_SPEECH_KEY: "${AZURE_SPEECH_KEY:-}"
+      AZURE_SPEECH_REGION: "${AZURE_SPEECH_REGION:-}"
+      AZURE_TRANSLATOR_KEY: "${AZURE_TRANSLATOR_KEY:-}"
+      AZURE_TRANSLATOR_REGION: "${AZURE_TRANSLATOR_REGION:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      AI_PROVIDER_API_KEY: "${AI_PROVIDER_API_KEY:-}"
+      ELEVENLABS_API_KEY: "${ELEVENLABS_API_KEY:-}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

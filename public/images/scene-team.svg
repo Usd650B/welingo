@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#F9F9F9"/>
+  <!-- Minimalist architectural studio table -->
+  <rect x="140" y="130" width="520" height="240" rx="40" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="2"/>
+  <rect x="275" y="210" width="250" height="80" rx="22" fill="#EFF4E5" stroke="#DCE8C6" stroke-width="1.5"/>
+  <!-- Center group conversation status -->
+  <circle cx="307" cy="250" r="6" fill="#568203"/>
+  <text x="323" y="246" fill="#171717" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Group conversation</text>
+  <text x="323" y="264" fill="#676767" font-family="system-ui, sans-serif" font-size="11">4 languages · Live voice</text>
+  <!-- Avocado waveform inside center pill -->
+  <g fill="#568203">
+    <rect x="478" y="243" width="4" height="14" rx="2"/>
+    <rect x="486" y="236" width="4" height="28" rx="2"/>
+    <rect x="494" y="240" width="4" height="20" rx="2"/>
+    <rect x="502" y="245" width="4" height="10" rx="2"/>
+  </g>
+  <!-- Four international team seats around the table -->
+  <g>
+    <rect x="190" y="64" width="186" height="58" rx="16" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1.5"/>
+    <circle cx="220" cy="93" r="15" fill="#EFF4E5" stroke="#DCE8C6"/>
+    <text x="220" y="98" text-anchor="middle" fill="#344D16" font-family="system-ui, sans-serif" font-size="11" font-weight="600">AM</text>
+    <text x="245" y="90" fill="#171717" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Dar es Salaam</text>
+    <text x="245" y="106" fill="#676767" font-family="system-ui, sans-serif" font-size="11">Kiswahili</text>
+  </g>
+  <g>
+    <rect x="424" y="64" width="186" height="58" rx="16" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1.5"/>
+    <circle cx="454" cy="93" r="15" fill="#F4F4F4"/>
+    <text x="454" y="98" text-anchor="middle" fill="#171717" font-family="system-ui, sans-serif" font-size="11" font-weight="600">CL</text>
+    <text x="479" y="90" fill="#171717" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Paris</text>
+    <text x="479" y="106" fill="#676767" font-family="system-ui, sans-serif" font-size="11">Français</text>
+  </g>
+  <g>
+    <rect x="190" y="378" width="186" height="58" rx="16" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1.5"/>
+    <circle cx="220" cy="407" r="15" fill="#EFF4E5" stroke="#DCE8C6"/>
+    <text x="220" y="412" text-anchor="middle" fill="#344D16" font-family="system-ui, sans-serif" font-size="11" font-weight="600">JO</text>
+    <text x="245" y="404" fill="#171717" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Lisbon</text>
+    <text x="245" y="420" fill="#676767" font-family="system-ui, sans-serif" font-size="11">Português</text>
+  </g>
+  <g>
+    <rect x="424" y="378" width="186" height="58" rx="16" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1.5"/>
+    <circle cx="454" cy="407" r="15" fill="#F4F4F4"/>
+    <text x="454" y="412" text-anchor="middle" fill="#171717" font-family="system-ui, sans-serif" font-size="11" font-weight="600">OM</text>
+    <text x="479" y="404" fill="#171717" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Cairo</text>
+    <text x="479" y="420" fill="#676767" font-family="system-ui, sans-serif" font-size="11">العربية</text>
+  </g>
+</svg>

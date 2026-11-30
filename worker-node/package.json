@@ -1,0 +1,28 @@
+{
+  "name": "welingo-audio-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Persistent Node.js LiveKit + OpenAI Realtime Voice Translation media worker for WeLingo",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/worker.test.ts",
+    "qa": "tsx src/qa-harness.ts"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "dependencies": {
+    "@livekit/rtc-node": "^0.13.15",
+    "livekit-server-sdk": "^2.20.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/ws": "^8.18.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.9.3"
+  }
+}

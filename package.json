@@ -1,0 +1,36 @@
+{
+  "name": "welingo",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node --experimental-strip-types --import ./tests/ts-loader.mjs --test tests/*.test.*",
+    "test:worker": "node --experimental-strip-types --import ./tests/ts-loader.mjs --test worker-node/src/worker.test.ts",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@playwright/test": "^1.65.1",
+    "@supabase/supabase-js": "^2.119.2",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
+    "framer-motion": "^14.14.0",
+    "livekit-client": "^2.25.0",
+    "livekit-server-sdk": "^2.20.1",
+    "lucide-react": "^1.84.0",
+    "next": "^16.4.6",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
+  }
+}

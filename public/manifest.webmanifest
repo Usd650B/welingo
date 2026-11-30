@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "WeLingo — Speak your language. Be understood.",
+  "short_name": "WeLingo",
+  "description": "Real-time multilingual voice conversations using your own smartphone and earphones.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FFFFFF",
+  "theme_color": "#568203",
+  "categories": ["communication", "travel"],
+  "icons": [
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

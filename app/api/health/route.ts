@@ -1,5 +1,6 @@
 import { getPublicConfigAsync, loadAppSettings } from "../../../lib/config";
 import { validateServerEnv } from "../../../lib/env";
+import { getDeploymentMode, arePaymentsEnabled } from "../../../lib/app-mode";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,8 @@ export async function GET() {
       ok: env.supabase.configured ? dbCheck.connected : true,
       service: "welingo-web",
       environment: env.environment,
+      deploymentMode: getDeploymentMode(),
+      paymentsEnabled: arePaymentsEnabled() && env.payments.configured,
       mode: cfg.mode,
       appMode: settings.appMode,
       emergencyTranslationShutdown: settings.emergencyTranslationShutdown,

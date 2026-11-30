@@ -2,7 +2,7 @@
 
 **One conversation. Many languages.**
 
-WeLingo is a responsive, mobile-first real-time multilingual voice communication platform built with Next.js App Router, TypeScript, Tailwind CSS, Supabase (PostgreSQL, Auth, Realtime, RLS), LiveKit WebRTC, a persistent Python audio-translation worker, and server-verified payment adapters.
+WeLingo is a responsive, mobile-first real-time multilingual voice communication platform built with Next.js App Router, TypeScript, Tailwind CSS, Supabase (PostgreSQL, Auth, Realtime, RLS), LiveKit WebRTC, a persistent Node.js audio-translation worker, and server-verified payment adapters.
 
 ---
 
@@ -13,7 +13,7 @@ WeLingo separates stateless web/API traffic from persistent real-time audio proc
 - **Frontend & Trusted Server APIs (`app/`, `components/`, `lib/`)** — Deployed on **Vercel**. Handles landing page, Google OAuth callbacks, room state transitions, QR invitations, hosted payment checkout creation, cryptographic webhook verification, atomic wallet ledger mutations, business inquiries, early access, and the Admin Dashboard.
 - **Database, Authentication & Realtime (`supabase/migrations/`)** — **Supabase PostgreSQL** with Row Level Security (RLS) on every table, immutable `wallet_ledger` and `payments` audit logs, atomic reservations (`usage_reservations`), and Supabase Realtime room state sync.
 - **Real-Time WebRTC Audio Transport** — **LiveKit Cloud** (or self-hosted LiveKit). Access tokens are generated exclusively server-side with `canPublish` dynamically toggled by server-authoritative speaking coordination.
-- **Persistent Speech-to-Speech Worker (`worker/`)** — Independently deployed containerized Python FastAPI + LiveKit RTC service (**Railway**, **Fly.io**, or **Google Cloud Run** with `min-instances=1`). Never runs inside Vercel serverless functions. Performs RMS silence gating, streaming STT → Translation → 24 kHz Neural TTS, per-language stream reuse, pre-flight atomic usage reservation, and idempotent metering.
+- **Persistent Speech-to-Speech Worker (`worker-node/`)** — Node.js LiveKit RTC worker running locally on Windows for MVP testing. It keeps outbound connections to LiveKit and OpenAI and is reached by Vercel through the configured worker URL/tunnel. It performs real Realtime translation, daily spend guarding, inactivity cleanup, and usage metering; it can later be containerized for Railway.
 
 ---
 
@@ -40,6 +40,25 @@ npm run dev
 
 Visit `http://localhost:3000` (Landing Page), `/talk` (App Dashboard), `/minutes` (Wallet & Checkout), `/settings`, `/pricing`, `/early-access`, and `/admin`.
 
+### Authorized MVP testing mode
+
+Set these server-side variables in Vercel and the local `.env.local` as applicable:
+
+```env
+APP_MODE=testing
+PAYMENTS_ENABLED=false
+APP_TESTER_EMAILS=tester1@example.com,tester2@example.com
+TEST_CONVERSATION_MAX_MINUTES=5
+OPENAI_DAILY_BUDGET_USD=1
+MAX_CONCURRENT_SESSIONS=1
+```
+
+`APP_TESTER_EMAILS` is a comma-separated email allowlist; `ADMIN_EMAILS` are also eligible. The allowlist is never sent to the browser. Users can register and sign in without paying, but only allowlisted accounts can create, preview, or join rooms in testing mode. Server APIs—not client flags—enforce access. Wallet balances are not credited or debited for testers; speech duration, model, and provider cost are recorded as `test_mode` usage with zero billed seconds.
+
+Rooms expire after at most five minutes. Administrators may lower `TEST_CONVERSATION_MAX_MINUTES` (1–5); the server will not allow it to exceed five minutes. The local worker also closes idle streams, limits concurrent OpenAI sessions, and enforces the `$1/day` estimated provider budget. These app-side estimates do not replace an OpenAI project billing limit. No sandbox checkout or payment webhook is processed while payments are disabled. The pricing pages and billing data remain intact.
+
+Testing usage requires migration `008_testing_mode_usage.sql`. Apply pending migrations with `supabase link --project-ref <your-project-ref>` and `supabase db push`. Register and sign in with an allowlisted email on each phone before scanning or joining a QR invitation.
+
 ---
 
 ## 4. Supabase Setup & Migrations
@@ -49,16 +68,12 @@ Visit `http://localhost:3000` (Landing Page), `/talk` (App Dashboard), `/minutes
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY` *(server-only — never expose publicly)*
-3. Apply all four non-destructive SQL migrations in order via Supabase CLI or SQL Editor:
+3. Apply all non-destructive SQL migrations in order via Supabase CLI or SQL Editor:
    ```bash
    supabase link --project-ref <your-project-ref>
    supabase db push
    ```
-   Migrations applied in order:
-   1. `supabase/migrations/001_conversations.sql`
-   2. `supabase/migrations/002_phone_call_redesign.sql`
-   3. `supabase/migrations/003_business_model_and_inquiries.sql`
-   4. `supabase/migrations/004_production_mvp_schema.sql`
+   `supabase db push` applies all pending migrations, including `008_testing_mode_usage.sql`.
 
 ---
 
@@ -108,7 +123,7 @@ WeLingo uses a modular adapter (`lib/payments-server.ts`) and **never credits wa
   2. In Flutterwave Dashboard → Settings → Webhooks, set URL to `https://<your-domain>/api/payments/webhook` and set Secret Hash to match `FLUTTERWAVE_WEBHOOK_HASH`.
   3. Every webhook event is double-verified server-side against Flutterwave's `/v3/transactions/{id}/verify` API before crediting the wallet.
 - **Stripe (Optional for US/UK/EU entity)**: Set `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and point Stripe webhook `checkout.session.completed` / `payment_intent.payment_failed` to `https://<your-domain>/api/payments/webhook`.
-- **Sandbox (Local dev & automated testing only)**: Set `PAYMENT_PROVIDER=sandbox` and `SANDBOX_WEBHOOK_SECRET`.
+- **Sandbox**: Sandbox transaction simulation is disabled during MVP testing. Checkout and webhooks require `APP_MODE=production`, `PAYMENTS_ENABLED=true`, and valid real-gateway credentials.
 
 ---
 
@@ -120,24 +135,16 @@ WeLingo uses a modular adapter (`lib/payments-server.ts`) and **never credits wa
 
 ---
 
-## 10. Persistent Audio Worker Deployment (`worker/`)
+## 10. Persistent Audio Worker (`worker-node/`)
 
-Deploy `worker/Dockerfile` to **Railway**, **Fly.io**, or **Google Cloud Run** (`min-instances=1`, `--workers 1` so LiveKit room sessions remain pinned in memory):
-
-```bash
-cd worker
-docker build -t welingo-worker .
-docker run --rm -p 8080:8080 --env-file ../.env.worker welingo-worker
-```
-
-Generate a shared secret (`openssl rand -hex 32`) and set `WORKER_AUTH_SECRET` on **both** Vercel and the worker. Point `WORKER_URL` on Vercel to `https://<your-worker-host>` and verify `GET /health` and `GET /capabilities`.
+For Windows MVP testing, follow [worker-node/README.md](./worker-node/README.md) to start the worker and temporary tunnel in separate PowerShell terminals. Keep both running while deployed users test. The worker is portable to Railway later; no application rewrite is needed.
 
 ---
 
 ## 11. Vercel Deployment & Scheduled Cleanup
 
 1. Import the repository into Vercel and set all environment variables from `.env.example`.
-2. Set `WELINGO_ENV=production`, `WELINGO_MODE=live`, and `WELINGO_APP_MODE=PRELAUNCH` (or `LIVE` only when commercially authorized).
+2. Set `WELINGO_ENV=production`, `WELINGO_MODE=live`, `APP_MODE=testing`, and `PAYMENTS_ENABLED=false` for the MVP test period. Keep the existing `WELINGO_APP_MODE` as the separate commercial launch setting.
 3. Configure `ADMIN_ACCESS_TOKEN` and/or `ADMIN_EMAILS`, plus `CRON_SECRET`.
 4. Schedule a periodic call (e.g. every 5 minutes via Vercel Cron or external scheduler) to `POST https://<your-domain>/api/cron/cleanup` with header `Authorization: Bearer <CRON_SECRET>` to release expired usage reservations and stale rooms.
 

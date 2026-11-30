@@ -33,6 +33,9 @@ export function MinutesView() {
   const [launchStage, setLaunchStage] = useState<LaunchStage>("live");
   const [paymentProvider, setPaymentProvider] = useState<string>("sandbox");
   const [paymentsConfigured, setPaymentsConfigured] = useState(true);
+  const [paymentsEnabled, setPaymentsEnabled] = useState(false);
+  const [testingMode, setTestingMode] = useState(false);
+  const [testerAccess, setTesterAccess] = useState(false);
   const [customUsd, setCustomUsd] = useState("7.50");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -46,6 +49,8 @@ export function MinutesView() {
       .then((data) => {
         if (!alive) return;
         if (data.profile) setProfile(data.profile);
+        setTestingMode(data.testingMode === true);
+        setTesterAccess(data.testerAccess === true);
         if (Array.isArray(data.transactions)) setTransactions(data.transactions);
         if (Array.isArray(data.payments)) setPayments(data.payments);
         if (data.launchStage === "prelaunch" || data.launchStage === "live") {
@@ -57,6 +62,7 @@ export function MinutesView() {
         if (typeof data.paymentsConfigured === "boolean") {
           setPaymentsConfigured(data.paymentsConfigured);
         }
+        setPaymentsEnabled(data.paymentsEnabled === true);
       })
       .catch(() => {
         if (alive) setError("Could not load minutes balance.");
@@ -127,7 +133,8 @@ export function MinutesView() {
 
   const activePlan = getPlan(profile?.planId);
   const isPrelaunch = launchStage === "prelaunch";
-  const checkoutDisabled = busy || isPrelaunch || !paymentsConfigured;
+  const checkoutDisabled =
+    busy || isPrelaunch || !paymentsConfigured || !paymentsEnabled;
 
   return (
     <>
@@ -143,8 +150,9 @@ export function MinutesView() {
               My minutes &amp; plans
             </h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Registration is free. Translation requires purchased minutes or an
-              active subscription.
+              {testingMode
+                ? "Payments are paused while authorized testers validate live voice translation."
+                : "Registration is free. Translation requires purchased minutes or an active subscription."}
             </p>
           </div>
 
@@ -173,6 +181,7 @@ export function MinutesView() {
                 walletSeconds={profile?.walletSeconds ?? 0}
                 plan={activePlan}
                 launchStage={launchStage}
+                paymentsEnabled={paymentsEnabled}
                 loading={!profile}
                 onBuyMinutes={() =>
                   buyRef.current?.scrollIntoView({
@@ -191,6 +200,7 @@ export function MinutesView() {
 
             <section
               ref={buyRef}
+              hidden={!paymentsEnabled}
               className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-main)] p-5 sm:p-6 lg:col-span-7"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -385,6 +395,8 @@ export function MinutesView() {
                         </>
                       ) : isPrelaunch ? (
                         "Available at launch"
+                      ) : !paymentsEnabled ? (
+                        "Payments paused"
                       ) : (
                         <>
                           Choose {plan.name}
@@ -433,6 +445,17 @@ export function MinutesView() {
               </button>
             </div>
           </section>
+
+          {testingMode && (
+            <p
+              role="status"
+              className="rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-4 py-3 text-sm text-[var(--text-secondary)]"
+            >
+              {testerAccess
+                ? "Your authorized tester access enables real translation without wallet debits. Usage and provider costs are recorded; each test conversation is limited by the server."
+                : "Translation testing is restricted to accounts on the server-side tester allowlist."}
+            </p>
+          )}
 
           {/* Transparent Metering Note */}
           <p className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">

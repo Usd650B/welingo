@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { getPaymentProviderName } from "../../../../lib/env";
+import { validateServerEnv } from "../../../../lib/env";
 import {
   getPaymentById,
   processPaymentWebhook,
@@ -10,6 +10,10 @@ import {
   hasSupabaseServer,
   resolveIdentity,
 } from "../../../../lib/profile-server";
+import {
+  arePaymentsEnabled,
+  isTestingMode,
+} from "../../../../lib/app-mode";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,15 +32,20 @@ const SandboxTriggerSchema = z.object({
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
 
-  const prodBlocked =
-    Boolean(process.env.VERCEL) && process.env.WELINGO_ENV === "production";
+  if (isTestingMode() || !arePaymentsEnabled()) {
+    return Response.json(
+      { error: "Sandbox payment simulation is disabled." },
+      { status: 403, headers }
+    );
+  }
+
   if (
-    prodBlocked ||
-    (process.env.WELINGO_MODE === "live" &&
-      getPaymentProviderName() !== "sandbox")
+    isTestingMode() ||
+    !arePaymentsEnabled() ||
+    !validateServerEnv().payments.configured
   ) {
     return Response.json(
-      { error: "Sandbox checkout is disabled in production mode." },
+      { error: "Sandbox payment simulation is disabled." },
       { status: 403, headers }
     );
   }

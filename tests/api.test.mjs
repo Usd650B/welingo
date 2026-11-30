@@ -28,6 +28,12 @@ import {
 import { _resetAppSettingsForTesting } from "../lib/config.ts";
 import { _resetLocalEmailForTesting } from "../lib/email-server.ts";
 
+// Exercise the legacy sandbox adapter only inside this isolated test process.
+process.env.NODE_ENV = "test";
+process.env.APP_MODE = "production";
+process.env.PAYMENTS_ENABLED = "true";
+process.env.PAYMENT_PROVIDER = "sandbox";
+
 function resetAll() {
   _resetLocalRoomsForTesting();
   _resetLocalAuthForTesting();

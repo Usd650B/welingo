@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isLanguageCode } from "../../../lib/languages";
+import { isAuthorizedTesterEmail, isTestingMode } from "../../../lib/app-mode";
 import {
   buildSessionCookie,
   deleteUserAccount,
@@ -48,7 +49,16 @@ export async function GET(request: Request) {
     });
     if (identity.cookie) headers.set("Set-Cookie", identity.cookie);
     const profile = await getUserProfile(identity.id);
-    return Response.json({ profile }, { headers });
+    return Response.json(
+      {
+        profile: {
+          ...profile,
+          testerAccess:
+            isTestingMode() && isAuthorizedTesterEmail(profile.email),
+        },
+      },
+      { headers }
+    );
   } catch (err) {
     const msg =
       err instanceof Error ? err.message : "Could not load profile.";
@@ -83,7 +93,16 @@ export async function PATCH(request: Request) {
       );
     }
     const profile = await updateUserProfile(identity.id, parsed.data);
-    return Response.json({ profile }, { headers });
+    return Response.json(
+      {
+        profile: {
+          ...profile,
+          testerAccess:
+            isTestingMode() && isAuthorizedTesterEmail(profile.email),
+        },
+      },
+      { headers }
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Could not save profile.";
     const status = msg.includes("Authentication required") ? 401 : 400;

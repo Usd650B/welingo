@@ -9,6 +9,7 @@ export function MinutesWalletCard({
   walletSeconds,
   plan,
   launchStage = "live",
+  paymentsEnabled = false,
   loading = false,
   onBuyMinutes,
   onChangePlan,
@@ -16,6 +17,7 @@ export function MinutesWalletCard({
   walletSeconds: number;
   plan: PlanDefinition;
   launchStage?: LaunchStage;
+  paymentsEnabled?: boolean;
   loading?: boolean;
   onBuyMinutes: () => void;
   onChangePlan: () => void;
@@ -60,7 +62,7 @@ export function MinutesWalletCard({
         <p className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-main)] px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
           Prelaunch preview: purchases and subscriptions open once commercial launch is authorized.
         </p>
-      ) : (
+      ) : paymentsEnabled ? (
         <div className="mt-6 grid grid-cols-2 gap-2.5">
           <motion.button
             type="button"
@@ -80,6 +82,10 @@ export function MinutesWalletCard({
             Change plan
           </motion.button>
         </div>
+      ) : (
+        <p className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-main)] px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+          Payments are paused while WeLingo tests live voice translation.
+        </p>
       )}
     </section>
   );

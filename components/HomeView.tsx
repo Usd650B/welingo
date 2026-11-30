@@ -325,7 +325,8 @@ function HomeViewInner({ config }: { config: PublicAppConfig }) {
   }
 
   const currentLang = getLanguage(profile?.preferredLanguage ?? "en");
-  const hasZeroBalance = profile !== null && profile.walletSeconds <= 0;
+  const hasZeroBalance =
+    profile !== null && profile.walletSeconds <= 0 && !profile.testerAccess;
 
   return (
     <>
@@ -499,6 +500,12 @@ function HomeViewInner({ config }: { config: PublicAppConfig }) {
               >
                 Add minutes
               </Link>
+            </p>
+          )}
+          {profile?.testerAccess && config.deploymentMode === "testing" && (
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
+              Authorized MVP tester · conversations end after{" "}
+              {config.paymentsEnabled ? "your funded limit" : "the server-set test limit"}.
             </p>
           )}
 

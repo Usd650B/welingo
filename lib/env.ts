@@ -1,3 +1,5 @@
+import { arePaymentsEnabled, isTestingMode } from "./app-mode";
+
 /**
  * Central startup & runtime environment validation.
  * - Exclusive AI provider: OpenAI Realtime API (`OPENAI_API_KEY`).
@@ -70,7 +72,12 @@ export function validateServerEnv(): EnvDiagnostics {
 
   const paymentProvider = getPaymentProviderName();
   let paymentMissing: string[] = [];
-  if (paymentProvider === "flutterwave") {
+  const paymentFeatureEnabled = arePaymentsEnabled();
+  if (!paymentFeatureEnabled || isTestingMode()) {
+    paymentMissing = [];
+  } else if (paymentProvider === "sandbox" && process.env.NODE_ENV === "test") {
+    paymentMissing = [];
+  } else if (paymentProvider === "flutterwave") {
     paymentMissing = missingKeys([
       "FLUTTERWAVE_SECRET_KEY",
       "FLUTTERWAVE_WEBHOOK_HASH",
@@ -80,7 +87,7 @@ export function validateServerEnv(): EnvDiagnostics {
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
     ]);
-  } else if (envName === "production" && process.env.WELINGO_MODE === "live") {
+  } else {
     paymentMissing = [
       "PAYMENT_PROVIDER (flutterwave or stripe)",
       "FLUTTERWAVE_SECRET_KEY / STRIPE_SECRET_KEY",
@@ -115,7 +122,7 @@ export function validateServerEnv(): EnvDiagnostics {
     },
     payments: {
       provider: paymentProvider,
-      configured: paymentMissing.length === 0,
+      configured: paymentFeatureEnabled && paymentMissing.length === 0,
       missing: paymentMissing,
     },
     email: { configured: emailMissing.length === 0, missing: emailMissing },

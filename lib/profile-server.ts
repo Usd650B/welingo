@@ -14,6 +14,7 @@ import {
   sendLowBalanceNotification,
   sendSubscriptionNotification,
 } from "./email-server";
+import { isAuthorizedTesterEmail } from "./app-mode";
 
 export type AccountStatus = "active" | "suspended" | "deleted";
 export type SubscriptionStatus = "none" | "active" | "cancelled";
@@ -42,6 +43,7 @@ export type UserProfile = {
   companyWalletId: string | null;
   dailySpendLimitSeconds: number;
   maxGroupParticipants: number;
+  testerAccess?: boolean;
 };
 
 export type WalletTransaction = {
@@ -1234,6 +1236,73 @@ export function releaseExpiredReservations(now = Date.now()): number {
  * - Never allows negative balances or duplicate deductions.
  * - Never charges for silence or untranslated same-language audio.
  */
+export async function recordTesterTranslationUsage(input: {
+  payerUserId: string;
+  roomId: string;
+  speakerUserId: string;
+  listenerUserId: string;
+  activeSpeechSeconds: number;
+  distinctTranslatedStreams: number;
+  idempotencyKey: string;
+  sourceLanguage?: string;
+  targetLanguage?: string;
+  modelUsed?: string;
+  providerSessionId?: string | null;
+  providerAudioSeconds?: number;
+  audioInputTokens?: number;
+  audioOutputTokens?: number;
+  textInputTokens?: number;
+  textOutputTokens?: number;
+  estimatedProviderCostUsd?: number;
+  firstAudioLatencyMs?: number | null;
+  totalLatencyMs?: number | null;
+  reconnected?: boolean;
+}): Promise<{
+  recorded: boolean;
+  deduplicated: boolean;
+  estimatedProviderCostUsd: number;
+}> {
+  if (!hasSupabaseServer()) {
+    throw new Error("Persistent tester usage requires Supabase configuration.");
+  }
+  const rows = await sbRest("rpc/record_tester_translation_usage", "POST", {
+    p_payer_user_id: input.payerUserId,
+    p_room_id: input.roomId,
+    p_speaker_user_id: input.speakerUserId,
+    p_listener_user_id: input.listenerUserId,
+    p_active_seconds: Math.max(0, Math.min(300, Math.round(input.activeSpeechSeconds))),
+    p_streams: Math.max(0, Math.floor(input.distinctTranslatedStreams)),
+    p_idempotency_key: input.idempotencyKey,
+    p_source_language: input.sourceLanguage ?? "auto",
+    p_target_language: input.targetLanguage ?? "multi",
+    p_model_used: input.modelUsed ?? "gpt-realtime-translate",
+    p_provider_session_id: input.providerSessionId ?? null,
+    p_provider_audio_seconds: Math.max(0, input.providerAudioSeconds ?? 0),
+    p_audio_input_tokens: Math.max(0, Math.floor(input.audioInputTokens ?? 0)),
+    p_audio_output_tokens: Math.max(0, Math.floor(input.audioOutputTokens ?? 0)),
+    p_text_input_tokens: Math.max(0, Math.floor(input.textInputTokens ?? 0)),
+    p_text_output_tokens: Math.max(0, Math.floor(input.textOutputTokens ?? 0)),
+    p_estimated_provider_cost_usd: Math.max(
+      0,
+      input.estimatedProviderCostUsd ?? 0
+    ),
+    p_first_audio_latency_ms: input.firstAudioLatencyMs ?? null,
+    p_total_latency_ms: input.totalLatencyMs ?? null,
+    p_reconnected: Boolean(input.reconnected),
+  });
+  const first = Array.isArray(rows) ? rows[0] : rows;
+  if (!first || typeof first !== "object") {
+    throw new Error("Supabase did not confirm tester usage recording.");
+  }
+  return {
+    recorded: Boolean(first.recorded),
+    deduplicated: Boolean(first.deduplicated),
+    estimatedProviderCostUsd: Number(
+      Math.max(0, input.estimatedProviderCostUsd ?? 0).toFixed(5)
+    ),
+  };
+}
+
 export async function consumeTranslationSeconds(
   payerUserId: string,
   roomId: string,

@@ -1,10 +1,18 @@
 import { processPaymentWebhook } from "../../../../lib/payments-server";
+import { arePaymentsEnabled } from "../../../../lib/app-mode";
+import { validateServerEnv } from "../../../../lib/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
+  if (!arePaymentsEnabled() || !validateServerEnv().payments.configured) {
+    return Response.json(
+      { error: "Payment processing is disabled." },
+      { status: 503, headers }
+    );
+  }
   try {
     const rawBody = await request.text();
     if (rawBody.length > 65_536) {

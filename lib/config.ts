@@ -6,6 +6,7 @@ import {
   type LanguageCode,
 } from "./languages";
 import { getPaymentProviderName, validateServerEnv } from "./env";
+import { arePaymentsEnabled, getDeploymentMode } from "./app-mode";
 import { getAuthProviderStatus } from "./auth-providers";
 import { getOpenAIModelsFromEnv } from "./translation-provider";
 
@@ -305,6 +306,8 @@ export function _resetAppSettingsForTesting() {
 }
 
 export type PublicAppConfig = {
+  deploymentMode: "testing" | "production";
+  paymentsEnabled: boolean;
   mode: "live" | "demo";
   appMode: AppMode;
   launchStage: LaunchStage;
@@ -344,6 +347,8 @@ function buildPublicConfig(
   const paymentProvider = getPaymentProviderName();
 
   return {
+    deploymentMode: getDeploymentMode(),
+    paymentsEnabled: arePaymentsEnabled() && env.payments.configured,
     mode,
     appMode: settings.appMode,
     launchStage,

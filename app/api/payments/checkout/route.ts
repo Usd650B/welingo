@@ -2,6 +2,8 @@ import { z } from "zod";
 import { PAYG_MAX_PURCHASE_USD, PAYG_MIN_PURCHASE_USD } from "../../../../lib/billing";
 import { createCheckoutSession } from "../../../../lib/payments-server";
 import { hasSupabaseServer, resolveIdentity } from "../../../../lib/profile-server";
+import { arePaymentsEnabled } from "../../../../lib/app-mode";
+import { validateServerEnv } from "../../../../lib/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +21,19 @@ const CheckoutSchema = z.discriminatedUnion("kind", [
 
 export async function POST(request: Request) {
   const headers = new Headers({ "Cache-Control": "private, no-store" });
+  if (!arePaymentsEnabled()) {
+    return Response.json(
+      { error: "Checkout is paused while WeLingo validates live voice testing." },
+      { status: 403, headers }
+    );
+  }
+  const paymentEnvironment = validateServerEnv();
+  if (!paymentEnvironment.payments.configured) {
+    return Response.json(
+      { error: "A real payment gateway is not configured." },
+      { status: 503, headers }
+    );
+  }
   try {
     const identity = await resolveIdentity(request, {
       allowGuestFallback: !hasSupabaseServer(),

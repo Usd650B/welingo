@@ -711,7 +711,14 @@ class RoomMediaSession {
           firstAudioLatencyMs: avgFirstLatency,
           totalLatencyMs: maxTotalLatency,
           reconnected: bucket.metrics.some((m) => m.reconnected),
-        }).catch(() => {});
+        }).catch((error) => {
+          const message =
+            error instanceof Error ? error.message : "Could not persist translation usage.";
+          console.error(
+            `[worker] usage recording failed room=${this.roomId}: ${message}`
+          );
+          void this.reportError("USAGE_RECORDING_FAILED", message);
+        });
       }
     }
 

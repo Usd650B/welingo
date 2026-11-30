@@ -7,6 +7,7 @@ import {
 } from "../../../lib/billing";
 import { loadAppSettings } from "../../../lib/config";
 import { getPaymentProviderName, validateServerEnv } from "../../../lib/env";
+import { arePaymentsEnabled, isAuthorizedTesterEmail, isTestingMode } from "../../../lib/app-mode";
 import { listUserPayments } from "../../../lib/payments-server";
 import {
   cancelUserSubscription,
@@ -37,10 +38,13 @@ export async function GET(request: Request) {
       loadAppSettings(),
     ]);
     const env = validateServerEnv();
+    const testingMode = isTestingMode();
 
     return Response.json(
       {
         profile,
+        testingMode,
+        testerAccess: testingMode && isAuthorizedTesterEmail(profile.email),
         transactions,
         payments,
         plans: PERSONAL_PLANS,
@@ -51,6 +55,7 @@ export async function GET(request: Request) {
         launchStage: settings.appMode === "PRELAUNCH" ? "prelaunch" : "live",
         paymentProvider: getPaymentProviderName(),
         paymentsConfigured: env.payments.configured,
+        paymentsEnabled: arePaymentsEnabled() && env.payments.configured,
         liveBillingConfigured:
           env.payments.configured && getPaymentProviderName() !== "sandbox",
       },

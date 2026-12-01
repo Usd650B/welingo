@@ -62,7 +62,7 @@ function cookieFrom(res) {
   return match ? match[0] : "";
 }
 
-test("new accounts start with 0 free minutes, clients cannot forge balances, and 1-tap QR flow works", async () => {
+test("zero-balance users and anonymous guests can create and join conversations", async () => {
   resetAll();
 
   const regRes = await profilePut(
@@ -107,11 +107,11 @@ test("new accounts start with 0 free minutes, clients cannot forge balances, and
   assert.equal(created.room.members[0].name, "Kelvin Mwangi");
   assert.equal(created.room.sponsorshipEnabled, false);
 
-  // Personal account cannot start a second simultaneous conversation
+  // Starting another conversation is not tied to account plan or wallet balance.
   const secondRoomRes = await roomsPost(
     post("http://localhost:3000/api/rooms", { action: "create", mode: "group" }, kelvinCookie)
   );
-  assert.equal(secondRoomRes.status, 409);
+  assert.equal(secondRoomRes.status, 200);
 
   // DIOF joins directly with zero extra forms
   const p2 = await profileGet(new Request("http://localhost:3000/api/profile"));
@@ -127,6 +127,16 @@ test("new accounts start with 0 free minutes, clients cannot forge balances, and
     post("http://localhost:3000/api/rooms", { action: "join", token: created.invite }, diofCookie)
   );
   assert.equal(joinRes.status, 200);
+
+  const speechRes = await roomsPost(
+    post(
+      "http://localhost:3000/api/rooms",
+      { action: "speechStart", roomId: created.room.id },
+      kelvinCookie
+    )
+  );
+  assert.equal(speechRes.status, 200);
+  assert.equal((await speechRes.json()).room.state, "SPEAKING");
 
   // 3rd guest blocked from 1-on-1 room
   const thirdRes = await roomsPost(
@@ -334,7 +344,7 @@ test("atomic reservations prevent overspending, worker metering tracks provider 
       )
     ).json();
 
-    // Atomic reservation succeeds for sponsored guest
+    // Translation reservation is independent of wallet balance.
     const resv = await roomsPost(
       post(
         "http://localhost:3000/api/rooms",
@@ -355,7 +365,7 @@ test("atomic reservations prevent overspending, worker metering tracks provider 
     assert.equal(resvData.allowed, true);
     assert.deepEqual(resvData.fundedListeners, [guestJoined.me]);
 
-    // Finalize usage -> deducts 40s, releases remaining 20s reservation, records provider cost
+    // Usage is recorded without debiting a wallet.
     const usageRes = await roomsPost(
       post(
         "http://localhost:3000/api/rooms",
@@ -367,6 +377,8 @@ test("atomic reservations prevent overspending, worker metering tracks provider 
           turnId: "turn-abc",
           activeSpeechSeconds: 40,
           distinctTranslatedStreams: 1,
+          providerAudioSeconds: 40,
+          estimatedProviderCostUsd: 0.02,
           idempotencyKey: `${roomData.room.id}:turn-abc`,
         },
         "",
@@ -374,9 +386,13 @@ test("atomic reservations prevent overspending, worker metering tracks provider 
       )
     );
     const usage = await usageRes.json();
-    assert.equal(usage.billedSeconds, 40);
-    assert.equal(usage.remainingSeconds, 1160);
+    assert.equal(usage.billedSeconds, 0);
+    assert.equal(usage.remainingSeconds, 0);
     assert.ok(usage.estimatedProviderCostUsd > 0);
+    const unchangedWallet = await (
+      await billingGet(new Request("http://localhost:3000/api/billing", { headers: { cookie: hostCookie } }))
+    ).json();
+    assert.equal(unchangedWallet.profile.walletSeconds, 1200);
 
     // Emergency kill switch blocks further reservations immediately
     await adminPatch(

@@ -6,10 +6,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Check,
-  Clock,
   Copy,
   Globe2,
-  HeartHandshake,
   MessageCircle,
   PhoneOff,
   Share2,
@@ -31,7 +29,6 @@ import { LanguagePickerList } from "./LanguageSelector";
 import { UserAvatar } from "./UserAvatar";
 import { useAutoVoiceTurn, useRoomAudio } from "../lib/audio-client";
 import { useRoomSync } from "../lib/realtime-client";
-import { formatMinutes, LOW_BALANCE_WARNING_SECONDS } from "../lib/billing";
 import { getLanguage, type LanguageCode } from "../lib/languages";
 import type { PublicAppConfig } from "../lib/config";
 import {
@@ -71,6 +68,40 @@ export function CallScreen({
   const [outputId, setOutputId] = useState("");
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
   const [ending, setEnding] = useState(false);
+  const [translationServiceMessage, setTranslationServiceMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const checkAvailability = async () => {
+      try {
+        const response = await fetch("/api/health", { cache: "no-store" });
+        const data = (await response.json()) as {
+          translationAvailability?: { available?: boolean; message?: string | null };
+        };
+        if (!active) return;
+        const availability = data.translationAvailability;
+        setTranslationServiceMessage(
+          availability?.available
+            ? ""
+            : availability?.message ||
+                "The translation service is temporarily unavailable. Please try again shortly."
+        );
+      } catch {
+        if (active) {
+          setTranslationServiceMessage(
+            "The translation service status could not be checked. Please try again shortly."
+          );
+        }
+      }
+    };
+
+    void checkAvailability();
+    const intervalId = window.setInterval(() => void checkAvailability(), 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, []);
 
   const me = useMemo<Member | undefined>(
     () => room.members.find((m) => m.id === meId),
@@ -225,19 +256,6 @@ export function CallScreen({
     }
   }
 
-  async function toggleSponsor(enabled: boolean, targetId?: string) {
-    try {
-      const snap = await roomApi("sponsor", {
-        roomId: room.id,
-        enabled,
-        ...(targetId ? { target: targetId } : {}),
-      });
-      setRoom(snap.room);
-    } catch {
-      // Insufficient balance or transient error
-    }
-  }
-
   async function endCall(endForEveryone = false) {
     setEnding(true);
     try {
@@ -258,29 +276,6 @@ export function CallScreen({
     ? "connecting"
     : "connected";
 
-  const isSponsoredByOther = Boolean(
-    me?.sponsoredBy ||
-      (room.sponsorshipEnabled && room.sponsorUserId && room.sponsorUserId !== meId)
-  );
-  const myBalanceSeconds = me?.walletSeconds ?? 0;
-  const sponsorBalanceSeconds = useMemo(() => {
-    const sponsorId =
-      me?.sponsoredBy ?? (room.sponsorshipEnabled ? room.sponsorUserId : null);
-    if (!sponsorId) return 0;
-    const sponsorMember = room.members.find((m) => m.id === sponsorId);
-    return sponsorMember?.walletSeconds ?? room.creatorRemainingSeconds;
-  }, [
-    me?.sponsoredBy,
-    room.sponsorshipEnabled,
-    room.sponsorUserId,
-    room.members,
-    room.creatorRemainingSeconds,
-  ]);
-
-  const isFunded =
-    myBalanceSeconds > 0 || (isSponsoredByOther && sponsorBalanceSeconds > 0);
-  const needsFunding = !isFunded && config.mode === "live";
-
   let micState: MicrophoneVisualState = "idle";
   let statusText = "Ready to talk";
   let amplitude = 0;
@@ -288,10 +283,6 @@ export function CallScreen({
   if (room.state === "ENDED") {
     micState = "ended";
     statusText = "Conversation ended";
-    amplitude = 0;
-  } else if (needsFunding) {
-    micState = "insufficient";
-    statusText = "Insufficient minutes";
     amplitude = 0;
   } else if (isOffline) {
     micState = "reconnecting";
@@ -336,16 +327,6 @@ export function CallScreen({
   const canShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function";
 
-  const lowMinutesText =
-    isFunded &&
-    config.mode === "live" &&
-    (myBalanceSeconds > 0 ? myBalanceSeconds : sponsorBalanceSeconds) <=
-      LOW_BALANCE_WARNING_SECONDS
-      ? `${formatMinutes(
-          myBalanceSeconds > 0 ? myBalanceSeconds : sponsorBalanceSeconds
-        )} remaining`
-      : null;
-
   return (
     <motion.div
       initial={prefersReducedMotion ? false : { opacity: 0 }}
@@ -366,7 +347,6 @@ export function CallScreen({
           peerName={otherPeer ? otherPeer.name : "Waiting to connect"}
           participants={joinedMembers}
           connectionStatus={connectionStatus}
-          lowMinutesText={lowMinutesText}
           onBack={() => void endCall(false)}
           onOpenMenu={() => setMenuOpen(true)}
           onOpenParticipants={() => setParticipantsOpen(true)}
@@ -411,6 +391,15 @@ export function CallScreen({
             </p>
           )}
 
+          {translationServiceMessage && (
+            <p
+              role="status"
+              className="mt-4 rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2.5 text-center text-xs font-medium text-[var(--warning-text)]"
+            >
+              {translationServiceMessage}
+            </p>
+          )}
+
           {roomAudio.error && !isOffline && (
             <p
               role="alert"
@@ -418,22 +407,6 @@ export function CallScreen({
             >
               Translation temporarily unavailable. Reconnecting automatically...
             </p>
-          )}
-
-          {needsFunding && (
-            <div
-              data-testid="call-funding-banner"
-              className="mt-5 flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-center text-xs text-[var(--text-secondary)]"
-            >
-              <span>Add minutes or ask the other participant to sponsor translation.</span>
-              <Link
-                href="/minutes"
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--brand)] px-3.5 text-xs font-medium text-[var(--brand-fg)] transition hover:bg-[var(--brand-hover)]"
-              >
-                <Clock className="h-3.5 w-3.5" strokeWidth={1.9} />
-                Buy minutes
-              </Link>
-            </div>
           )}
 
           {roomAudio.needsPlaybackGesture && (
@@ -533,36 +506,6 @@ export function CallScreen({
                 </label>
               )}
 
-              {/* Explicit sponsorship option for funded participants */}
-              {myBalanceSeconds > 0 && (
-                <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void toggleSponsor(!(room.sponsorshipEnabled && room.sponsorUserId === meId))
-                    }
-                    className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl bg-[var(--bg-surface)] px-3.5 text-left text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-hover)]"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <HeartHandshake className="h-4 w-4 text-[var(--brand)]" strokeWidth={1.85} />
-                      <span>
-                        {room.sponsorshipEnabled && room.sponsorUserId === meId
-                          ? "Sponsoring this conversation"
-                          : "Sponsor other participants"}
-                      </span>
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                        room.sponsorshipEnabled && room.sponsorUserId === meId
-                          ? "bg-[var(--brand-soft)] text-[var(--brand-text)]"
-                          : "bg-[var(--bg-main)] text-[var(--text-secondary)]"
-                      }`}
-                    >
-                      {room.sponsorshipEnabled && room.sponsorUserId === meId ? "On" : "Off"}
-                    </span>
-                  </button>
-                </div>
-              )}
 
               {room.mode === "group" && (
                 <div className="mt-5 space-y-1.5 border-t border-[var(--border-subtle)] pt-4">

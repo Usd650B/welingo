@@ -12,7 +12,6 @@ import {
 } from "../../../../lib/profile-server";
 import {
   arePaymentsEnabled,
-  isTestingMode,
 } from "../../../../lib/app-mode";
 
 export const runtime = "nodejs";
@@ -32,17 +31,11 @@ const SandboxTriggerSchema = z.object({
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
 
-  if (isTestingMode() || !arePaymentsEnabled()) {
-    return Response.json(
-      { error: "Sandbox payment simulation is disabled." },
-      { status: 403, headers }
-    );
-  }
-
+  const env = validateServerEnv();
   if (
-    isTestingMode() ||
     !arePaymentsEnabled() ||
-    !validateServerEnv().payments.configured
+    !env.payments.configured ||
+    process.env.NODE_ENV === "production"
   ) {
     return Response.json(
       { error: "Sandbox payment simulation is disabled." },

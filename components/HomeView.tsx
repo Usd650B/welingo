@@ -1,12 +1,10 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
-  Clock,
   Globe2,
   Loader2,
   Mic,
@@ -20,7 +18,6 @@ import { LanguagePickerList, LanguageSelector } from "./LanguageSelector";
 import { PwaInstallPrompt } from "./PwaInstallPrompt";
 import { QRInvitationCard } from "./QRInvitationCard";
 import { QrScannerModal } from "./QrScannerModal";
-import { formatMinutes } from "../lib/billing";
 import {
   getLanguage,
   isLanguageCode,
@@ -254,21 +251,6 @@ function HomeViewInner({ config }: { config: PublicAppConfig }) {
     return () => window.cancelAnimationFrame(frame);
   }, [searchParams, loadingProfile, needsInitialLanguage, router, startGroupTalk]);
 
-  async function togglePendingSponsorship(enabled: boolean) {
-    if (!pendingDuo) return;
-    try {
-      const snap = await roomApi<Snapshot>("sponsor", {
-        roomId: pendingDuo.snapshot.room.id,
-        enabled,
-      });
-      setPendingDuo({ snapshot: snap, invite: pendingDuo.invite });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not update sponsorship."
-      );
-    }
-  }
-
   async function cancelPendingDuo() {
     if (!pendingDuo) return;
     const roomId = pendingDuo.snapshot.room.id;
@@ -325,9 +307,6 @@ function HomeViewInner({ config }: { config: PublicAppConfig }) {
   }
 
   const currentLang = getLanguage(profile?.preferredLanguage ?? "en");
-  const hasZeroBalance =
-    profile !== null && profile.walletSeconds <= 0 && !profile.testerAccess;
-
   return (
     <>
       <AppShell
@@ -470,44 +449,9 @@ function HomeViewInner({ config }: { config: PublicAppConfig }) {
                   </span>
                 </button>
 
-                {profile && (
-                  <Link
-                    href="/minutes"
-                    data-testid="home-minutes-indicator"
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-3.5 py-1.5 font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                  >
-                    <Clock
-                      className="h-3.5 w-3.5 text-[var(--brand)]"
-                      strokeWidth={1.85}
-                    />
-                    <span>{formatMinutes(profile.walletSeconds)}</span>
-                  </Link>
-                )}
               </>
             )}
           </div>
-
-          {/* Calm zero-balance note (discreet, non-intrusive) */}
-          {hasZeroBalance && (
-            <p
-              data-testid="zero-balance-banner"
-              className="mt-3 text-xs text-[var(--text-muted)]"
-            >
-              0 translation minutes available.{" "}
-              <Link
-                href="/minutes"
-                className="font-medium text-[var(--brand-text)] underline underline-offset-4 hover:opacity-80"
-              >
-                Add minutes
-              </Link>
-            </p>
-          )}
-          {profile?.testerAccess && config.deploymentMode === "testing" && (
-            <p className="mt-3 text-xs text-[var(--text-secondary)]">
-              Authorized MVP tester · conversations end after{" "}
-              {config.paymentsEnabled ? "your funded limit" : "the server-set test limit"}.
-            </p>
-          )}
 
           <div className="mt-8 w-full max-w-md text-left">
             <PwaInstallPrompt />
@@ -530,11 +474,6 @@ function HomeViewInner({ config }: { config: PublicAppConfig }) {
             key="qr-invite"
             inviteToken={pendingDuo.invite}
             hostName={profile?.displayName}
-            canSponsor={(profile?.walletSeconds ?? 0) > 0}
-            sponsorshipEnabled={pendingDuo.snapshot.room.sponsorshipEnabled}
-            onToggleSponsor={(enabled) =>
-              void togglePendingSponsorship(enabled)
-            }
             onBack={() => void cancelPendingDuo()}
           />
         )}

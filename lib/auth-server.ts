@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { loadAppSettings } from "./config";
-import { createEarlyAccessRegistration } from "./inquiries-server";
 import {
   createBoundSessionCookie,
   getAccountStatus,
@@ -325,28 +323,7 @@ export async function finalizeSupabaseUserSession(params: {
     };
   }
 
-  const settings = await loadAppSettings();
-  const appMode = settings.appMode;
-  const wantsEarlyAccess =
-    appMode === "PRELAUNCH" || params.intent === "early-access";
-
-  if (wantsEarlyAccess && email) {
-    await createEarlyAccessRegistration({
-      userId: user.id,
-      fullName: displayName,
-      email,
-      preferredLanguage: null,
-      country: "",
-    }).catch(() => {});
-  }
-
-  const redirectTo =
-    appMode === "PRELAUNCH"
-      ? "/early-access"
-      : safeNextPath(
-          params.next,
-          wantsEarlyAccess ? "/early-access" : "/talk"
-        );
+  const redirectTo = safeNextPath(params.next, "/talk");
 
   return { ok: true, redirectTo, cookie };
 }

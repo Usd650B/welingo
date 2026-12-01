@@ -123,8 +123,6 @@ const STATUS_OPTIONS: readonly InquiryStatus[] = [
 ];
 
 const APP_MODES: readonly AppMode[] = [
-  "PRELAUNCH",
-  "PRIVATE_BETA",
   "LIVE",
   "MAINTENANCE",
 ];

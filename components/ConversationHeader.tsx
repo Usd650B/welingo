@@ -10,7 +10,6 @@ export function ConversationHeader({
   peerName,
   participants,
   connectionStatus,
-  lowMinutesText,
   onBack,
   onOpenMenu,
   onOpenParticipants,
@@ -19,7 +18,6 @@ export function ConversationHeader({
   peerName: string;
   participants: Member[];
   connectionStatus: ConnectionVisualState;
-  lowMinutesText?: string | null;
   onBack: () => void;
   onOpenMenu: () => void;
   onOpenParticipants?: () => void;
@@ -102,12 +100,6 @@ export function ConversationHeader({
         )}
 
         <ConnectionStatus status={connectionStatus} />
-
-        {lowMinutesText && (
-          <p className="mt-1.5 text-xs font-medium text-[var(--warning-text)]">
-            {lowMinutesText}
-          </p>
-        )}
       </div>
     </header>
   );

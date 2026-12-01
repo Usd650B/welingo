@@ -10,30 +10,22 @@ import {
   completeDrain,
   maintain,
   getRoomPreview,
-  resolveTranslationPayer,
   fail,
   type Room,
   type Input,
 } from "./rooms";
 import {
-  consumeTranslationSeconds,
   getUserProfile,
   hasSupabaseServer,
   recordTranslationError,
-  recordTesterTranslationUsage,
+  recordUnbilledTranslationUsage,
   releaseExpiredReservations,
-  reserveTranslationSeconds,
   resolveIdentity,
   updateUserProfile,
 } from "./profile-server";
 import { loadAppSettings } from "./config";
 import { syncAudioPermissions, createAudioToken } from "./audio-server";
 import { isLanguageCode } from "./languages";
-import {
-  getTestConversationMaxMinutes,
-  isAuthorizedTesterEmail,
-  isTestingMode,
-} from "./app-mode";
 
 type Row = {
   id: string;
@@ -189,58 +181,6 @@ async function loadRow(id: string): Promise<Row> {
     db && role ? (await rest(`rooms?id=eq.${id}`))[0] : local.rows.get(id);
   if (!row) fail("Conversation not found.", 404);
   return clone(row);
-}
-
-async function findUserActiveRoom(
-  userId: string,
-  excludeRoomId?: string
-): Promise<string | null> {
-  const now = Date.now();
-  const { db, role } = envConfig();
-  if (db && role) {
-    // Query indexed `room_members` for this exact user instead of scanning a capped rooms slice
-    const memberships = (await rest(
-      `room_members?select=room_id&user_id=eq.${encodeURIComponent(
-        userId
-      )}&status=eq.joined&limit=20`
-    ).catch(() => [])) as { room_id: string }[];
-    if (memberships.length === 0) return null;
-    const candidateIds = memberships
-      .map((m) => m.room_id)
-      .filter((rid) => rid && rid !== excludeRoomId);
-    if (candidateIds.length === 0) return null;
-    const inList = candidateIds.map((rid) => encodeURIComponent(rid)).join(",");
-    const activeRows = (await rest(
-      `rooms?id=in.(${inList})&expires_at=gt.${encodeURIComponent(
-        new Date(now).toISOString()
-      )}`
-    ).catch(() => [])) as Row[];
-    for (const r of activeRows) {
-      if (r.id === excludeRoomId) continue;
-      const doc = clone(r.document);
-      maintain(doc, now);
-      if (
-        doc.state !== "ENDED" &&
-        doc.members.some((m) => m.id === userId && m.status === "joined")
-      ) {
-        return r.id;
-      }
-    }
-    return null;
-  }
-
-  for (const r of local.rows.values()) {
-    if (r.id === excludeRoomId) continue;
-    const doc = clone(r.document);
-    maintain(doc, now);
-    if (
-      doc.state !== "ENDED" &&
-      doc.members.some((m) => m.id === userId && m.status === "joined")
-    ) {
-      return r.id;
-    }
-  }
-  return null;
 }
 
 async function lookupByInvite(token: unknown): Promise<Row> {
@@ -403,9 +343,11 @@ export async function handleRoom(req: Request, input: Input) {
   if (input.action === "workerReserve") {
     verifyWorkerAuth(req);
     const row = await loadRow(roomId);
+    const appSettings = await loadAppSettings();
     const expiresAt = Date.parse(row.expires_at);
     if (
       row.document.state === "ENDED" ||
+      appSettings.emergencyTranslationShutdown ||
       !Number.isFinite(expiresAt) ||
       expiresAt <= Date.now()
     ) {
@@ -413,7 +355,6 @@ export async function handleRoom(req: Request, input: Input) {
         body: { allowed: false, fundedListeners: [], unfundedListeners: [] },
       };
     }
-    const turnId = String(input.turnId ?? row.document.turnId ?? randomUUID());
     const speakerId = String(
       input.speakerId ?? row.document.active ?? row.document.host
     );
@@ -424,78 +365,31 @@ export async function handleRoom(req: Request, input: Input) {
             (m) => m.status === "joined" && m.id !== speakerId
           )
           .map((m) => m.id);
-    const reserveSeconds = Number(input.reserveSeconds ?? 30);
-
     const fundedListeners: string[] = [];
-    const unfundedListeners: string[] = [];
-
-    if (isTestingMode()) {
-      const speaker = row.document.members.find(
-        (member) => member.id === speakerId && member.status === "joined"
+    const joinedIds = new Set(
+      row.document.members
+        .filter((member) => member.status === "joined")
+        .map((member) => member.id)
+    );
+    const speakerAllowed = joinedIds.has(speakerId);
+    if (speakerAllowed) {
+      fundedListeners.push(
+        ...new Set(
+          listenerIds.filter(
+            (listenerId) =>
+              listenerId !== speakerId && joinedIds.has(listenerId)
+          )
+        )
       );
-      const speakerProfile = speaker
-        ? await getUserProfile(speakerId)
-        : null;
-      if (
-        !speaker ||
-        speakerProfile?.accountStatus !== "active" ||
-        !isAuthorizedTesterEmail(speakerProfile.email)
-      ) {
-        return {
-          body: {
-            allowed: false,
-            fundedListeners,
-            unfundedListeners: listenerIds,
-          },
-        };
-      }
-
-      for (const listenerId of listenerIds) {
-        const listener = row.document.members.find(
-          (member) => member.id === listenerId && member.status === "joined"
-        );
-        const listenerProfile = listener
-          ? await getUserProfile(listenerId)
-          : null;
-        if (listenerProfile?.accountStatus === "active" &&
-            isAuthorizedTesterEmail(listenerProfile.email)) {
-          fundedListeners.push(listenerId);
-        } else {
-          unfundedListeners.push(listenerId);
-        }
-      }
-      return {
-        body: {
-          allowed: fundedListeners.length > 0,
-          fundedListeners,
-          unfundedListeners,
-        },
-      };
     }
-
-    for (const listenerId of listenerIds) {
-      const payer = resolveTranslationPayer(row.document, listenerId);
-      if (!payer.payerId || !payer.funded) {
-        unfundedListeners.push(listenerId);
-        continue;
-      }
-      const res = await reserveTranslationSeconds({
-        payerUserId: payer.payerId,
-        roomId,
-        turnId,
-        listenerUserId: listenerId,
-        reserveSeconds,
-      });
-      if (res.allowed) {
-        fundedListeners.push(listenerId);
-      } else {
-        unfundedListeners.push(listenerId);
-      }
-    }
+    const fundedSet = new Set(fundedListeners);
+    const unfundedListeners = listenerIds.filter(
+      (listenerId) => !fundedSet.has(listenerId)
+    );
 
     return {
       body: {
-        allowed: fundedListeners.length > 0,
+        allowed: speakerAllowed && fundedListeners.length > 0,
         fundedListeners,
         unfundedListeners,
       },
@@ -560,86 +454,17 @@ export async function handleRoom(req: Request, input: Input) {
         ? Math.round(input.totalLatencyMs)
         : undefined;
 
-    // Resolve valid funded payer: listener's own wallet or explicit sponsor/company wallet
-    // (or speaker's wallet for backward-compatible single-call worker reports).
-    if (isTestingMode()) {
-      const memberIds = new Set(
-        row.document.members
-          .filter((member) => member.status === "joined")
-          .map((member) => member.id)
-      );
-      const [speakerProfile, listenerProfile] = await Promise.all([
-        getUserProfile(speakerId),
-        listenerId ? getUserProfile(listenerId) : Promise.resolve(null),
-      ]);
-      if (
-        !listenerId ||
-        !memberIds.has(speakerId) ||
-        !memberIds.has(listenerId) ||
-        speakerProfile.accountStatus !== "active" ||
-        listenerProfile?.accountStatus !== "active" ||
-        !isAuthorizedTesterEmail(speakerProfile.email) ||
-        !isAuthorizedTesterEmail(listenerProfile?.email)
-      ) {
-        return {
-          body: {
-            allowed: false,
-            remainingSeconds: 0,
-            billedSeconds: 0,
-            estimatedProviderCostUsd: 0,
-          },
-        };
-      }
-      const usage = await recordTesterTranslationUsage({
-        payerUserId: listenerId,
-        roomId,
-        speakerUserId: speakerId,
-        listenerUserId: listenerId,
-        activeSpeechSeconds: activeSeconds,
-        distinctTranslatedStreams: streams,
-        idempotencyKey:
-          idempotencyKey ?? `${roomId}:${turnId ?? randomUUID()}:${listenerId}`,
-        sourceLanguage,
-        targetLanguage,
-        modelUsed,
-        providerSessionId,
-        providerAudioSeconds,
-        audioInputTokens:
-          typeof input.audioInputTokens === "number"
-            ? input.audioInputTokens
-            : undefined,
-        audioOutputTokens:
-          typeof input.audioOutputTokens === "number"
-            ? input.audioOutputTokens
-            : undefined,
-        textInputTokens:
-          typeof input.textInputTokens === "number"
-            ? input.textInputTokens
-            : undefined,
-        textOutputTokens:
-          typeof input.textOutputTokens === "number"
-            ? input.textOutputTokens
-            : undefined,
-        estimatedProviderCostUsd,
-        firstAudioLatencyMs,
-        totalLatencyMs,
-        reconnected: Boolean(input.reconnected),
-      });
-      return {
-        body: {
-          allowed: true,
-          remainingSeconds: 0,
-          billedSeconds: 0,
-          estimatedProviderCostUsd: usage.estimatedProviderCostUsd,
-          deduplicated: usage.deduplicated,
-          recorded: usage.recorded || usage.deduplicated,
-        },
-      };
-    }
-
-    const targetSubject = listenerId ?? speakerId;
-    const payer = resolveTranslationPayer(row.document, targetSubject);
-    if (!payer.payerId || !payer.funded) {
+    const joinedIds = new Set(
+      row.document.members
+        .filter((member) => member.status === "joined")
+        .map((member) => member.id)
+    );
+    if (
+      !listenerId ||
+      !joinedIds.has(speakerId) ||
+      !joinedIds.has(listenerId) ||
+      row.document.state === "ENDED"
+    ) {
       return {
         body: {
           allowed: false,
@@ -650,88 +475,57 @@ export async function handleRoom(req: Request, input: Input) {
       };
     }
 
-    const usage = await consumeTranslationSeconds(
-      payer.payerId,
+    const usage = await recordUnbilledTranslationUsage({
+      payerUserId: listenerId,
       roomId,
-      activeSeconds,
-      streams,
-      idempotencyKey,
-      {
-        turnId,
-        listenerUserId: listenerId,
-        sourceLanguage,
-        targetLanguage,
-        modelUsed,
-        providerSessionId,
-        providerAudioSeconds,
-        audioInputTokens:
-          typeof input.audioInputTokens === "number"
-            ? input.audioInputTokens
-            : undefined,
-        audioOutputTokens:
-          typeof input.audioOutputTokens === "number"
-            ? input.audioOutputTokens
-            : undefined,
-        textInputTokens:
-          typeof input.textInputTokens === "number"
-            ? input.textInputTokens
-            : undefined,
-        textOutputTokens:
-          typeof input.textOutputTokens === "number"
-            ? input.textOutputTokens
-            : undefined,
-        estimatedProviderCostUsd,
-        firstAudioLatencyMs,
-        totalLatencyMs,
-        reconnected: Boolean(input.reconnected),
-      }
-    );
-
-    // Mirror updated payer balance onto the room document with optimistic-lock retries
-    for (let retry = 0; retry < 4; retry++) {
-      const latest = retry === 0 ? row : await loadRow(roomId);
-      const payerMember = latest.document.members.find(
-        (m) => m.id === payer.payerId
-      );
-      if (payerMember) {
-        payerMember.walletSeconds = usage.remainingSeconds;
-      }
-      if (
-        latest.document.sponsorUserId === payer.payerId ||
-        latest.document.host === payer.payerId
-      ) {
-        latest.document.creatorRemainingSeconds = usage.remainingSeconds;
-      }
-      if (await writeRow(latest, latest.revision)) break;
-    }
-    return { body: usage };
-  }
-
-  const identity = await resolveIdentity(req);
-  const { id, cookie, sessionHash } = identity;
-  await checkRateLimit(`guest:${id}`, 300);
-  const testingMode = isTestingMode();
-  const currentProfile = testingMode ? await getUserProfile(id) : null;
-  const testerAccess =
-    testingMode && isAuthorizedTesterEmail(currentProfile?.email);
-  if (testingMode && !testerAccess) {
-    fail(
-      "This MVP testing build is restricted to authorized tester accounts.",
-      403,
-      { code: "TESTER_ACCESS_REQUIRED" }
-    );
-  }
-  if (currentProfile && currentProfile.accountStatus !== "active") {
-    fail("Your account cannot access conversations right now.", 403);
-  }
-
-  if (input.action === "preview" || input.action === "join") {
-    await checkRateLimit(`invite:${clientAddress(req)}`, 180);
+      speakerUserId: speakerId,
+      listenerUserId: listenerId,
+      activeSpeechSeconds: activeSeconds,
+      distinctTranslatedStreams: streams,
+      idempotencyKey:
+        idempotencyKey ?? `${roomId}:${turnId ?? randomUUID()}:${listenerId}`,
+      sourceLanguage,
+      targetLanguage,
+      modelUsed,
+      providerSessionId,
+      providerAudioSeconds,
+      audioInputTokens:
+        typeof input.audioInputTokens === "number"
+          ? input.audioInputTokens
+          : undefined,
+      audioOutputTokens:
+        typeof input.audioOutputTokens === "number"
+          ? input.audioOutputTokens
+          : undefined,
+      textInputTokens:
+        typeof input.textInputTokens === "number"
+          ? input.textInputTokens
+          : undefined,
+      textOutputTokens:
+        typeof input.textOutputTokens === "number"
+          ? input.textOutputTokens
+          : undefined,
+      estimatedProviderCostUsd,
+      firstAudioLatencyMs,
+      totalLatencyMs,
+      reconnected: Boolean(input.reconnected),
+    });
+    return {
+      body: {
+        allowed: true,
+        remainingSeconds: 0,
+        billedSeconds: 0,
+        estimatedProviderCostUsd: usage.estimatedProviderCostUsd,
+        deduplicated: usage.deduplicated,
+        recorded: usage.recorded || usage.deduplicated,
+      },
+    };
   }
 
   if (input.action === "preview") {
-    const { document: r } = await lookupByInvite(input.token);
-    const preview = getRoomPreview(r);
+    await checkRateLimit(`invite:${clientAddress(req)}`, 180);
+    const { document: room } = await lookupByInvite(input.token);
+    const preview = getRoomPreview(room);
     if (preview.state === "ENDED") fail("This conversation has ended.", 410);
     if (preview.isFull) {
       fail(
@@ -741,7 +535,19 @@ export async function handleRoom(req: Request, input: Input) {
         409
       );
     }
-    return { cookie, body: preview };
+    return { body: preview };
+  }
+
+  const identity = await resolveIdentity(req);
+  const { id, cookie, sessionHash } = identity;
+  await checkRateLimit(`guest:${id}`, 300);
+  const currentProfile = await getUserProfile(id);
+  if (currentProfile.accountStatus !== "active") {
+    fail("Your account cannot access conversations right now.", 403);
+  }
+
+  if (input.action === "join") {
+    await checkRateLimit(`invite:${clientAddress(req)}`, 180);
   }
 
   if (input.action === "realtime") {
@@ -789,22 +595,15 @@ export async function handleRoom(req: Request, input: Input) {
     };
   }
 
-  // One-tap room creation reusing verified profile identity, language & plan capacity
+  // Create rooms using the caller's current identity and saved preferences.
   if (input.action === "create") {
     await checkRateLimit(`create:${id}`, 24);
     const settings = await loadAppSettings();
 
-    if (
-      settings.appMode === "MAINTENANCE" ||
-      (settings.appMode === "PRELAUNCH" && !testingMode)
-    ) {
-      fail(
-        settings.appMode === "MAINTENANCE"
-          ? "WeLingo is undergoing brief maintenance. Please try again soon."
-          : "Conversations open once commercial launch is authorized.",
-        503,
-        { code: "APP_MODE_RESTRICTED" }
-      );
+    if (settings.appMode === "MAINTENANCE") {
+      fail("WeLingo is undergoing brief maintenance. Please try again soon.", 503, {
+        code: "APP_MODE_RESTRICTED",
+      });
     }
 
     if (settings.emergencyTranslationShutdown) {
@@ -813,47 +612,12 @@ export async function handleRoom(req: Request, input: Input) {
       });
     }
 
-    const profile = currentProfile ?? await getUserProfile(id);
+    const profile = currentProfile;
     if (profile.accountStatus !== "active") {
       fail("Your account cannot start conversations right now.", 403);
     }
 
-    // Prevent personal accounts from operating multiple simultaneous conversations
-    if (profile.planId !== "business") {
-      const existingActiveRoomId = await findUserActiveRoom(id);
-      if (existingActiveRoomId) {
-        fail(
-          "You already have an active conversation. End it before starting a new one.",
-          409,
-          { code: "ACTIVE_CONVERSATION_EXISTS", activeRoomId: existingActiveRoomId }
-        );
-      }
-    }
-
     const mode = input.mode === "group" ? "group" : "duo";
-
-    // Pay As You Go supports one-to-one by default unless group access is enabled in app settings
-    if (
-      mode === "group" &&
-      profile.planId === "payg" &&
-      !settings.paygGroupEnabled &&
-      live &&
-      !testingMode
-    ) {
-      fail(
-        "Group conversations require a Starter, Plus, Pro, or Business plan.",
-        402,
-        { code: "GROUP_PLAN_REQUIRED" }
-      );
-    }
-
-    if (!testingMode && live && profile.availableSeconds <= 0) {
-      fail(
-        "Insufficient translation minutes. Add minutes or choose a plan to start talking.",
-        402,
-        { code: "INSUFFICIENT_BALANCE" }
-      );
-    }
 
     const language = isLanguageCode(input.language)
       ? input.language
@@ -862,10 +626,7 @@ export async function handleRoom(req: Request, input: Input) {
       await updateUserProfile(id, { preferredLanguage: language });
     }
 
-    const roomLimit =
-      mode === "duo"
-        ? 2
-        : Math.max(4, profile.maxGroupParticipants);
+    const roomLimit = mode === "duo" ? 2 : 25;
 
     const room = createRoom(id, {
       mode,
@@ -876,12 +637,7 @@ export async function handleRoom(req: Request, input: Input) {
       language,
       voice: profile.voiceStyle,
       limit: roomLimit,
-      expiresMinutes: testingMode
-        ? Math.min(
-            settings.maxConversationDurationMinutes,
-            getTestConversationMaxMinutes()
-          )
-        : settings.maxConversationDurationMinutes,
+      expiresMinutes: settings.maxConversationDurationMinutes,
       creatorRemainingSeconds: profile.availableSeconds,
       sponsorGuests: Boolean(input.sponsorGuests) && profile.availableSeconds > 0,
     });
@@ -912,18 +668,7 @@ export async function handleRoom(req: Request, input: Input) {
 
     let actionInput = input;
     if (input.action === "join") {
-      const profile = currentProfile ?? await getUserProfile(id);
-
-      if (profile.planId !== "business") {
-        const existingActiveRoomId = await findUserActiveRoom(id, room.id);
-        if (existingActiveRoomId) {
-          fail(
-            "You already have an active conversation. End it before joining another.",
-            409,
-            { code: "ACTIVE_CONVERSATION_EXISTS", activeRoomId: existingActiveRoomId }
-          );
-        }
-      }
+      const profile = currentProfile;
 
       const chosenLang = isLanguageCode(input.language)
         ? input.language

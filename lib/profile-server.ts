@@ -14,7 +14,6 @@ import {
   sendLowBalanceNotification,
   sendSubscriptionNotification,
 } from "./email-server";
-import { isAuthorizedTesterEmail } from "./app-mode";
 
 export type AccountStatus = "active" | "suspended" | "deleted";
 export type SubscriptionStatus = "none" | "active" | "cancelled";
@@ -43,7 +42,6 @@ export type UserProfile = {
   companyWalletId: string | null;
   dailySpendLimitSeconds: number;
   maxGroupParticipants: number;
-  testerAccess?: boolean;
 };
 
 export type WalletTransaction = {
@@ -140,6 +138,7 @@ type LocalReservation = {
 type LocalUsageMetric = {
   roomId: string;
   payerUserId: string;
+  activeSpeechSeconds?: number;
   sourceLanguage: string;
   targetLanguage: string;
   modelUsed: string;
@@ -1230,13 +1229,9 @@ export function releaseExpiredReservations(now = Date.now()): number {
 }
 
 /**
- * Atomic, idempotent server-side translation usage metering + reservation finalization.
- * - Debits ONLY the authorized funded payer wallet.
- * - Tracks estimated provider cost separately from customer billed seconds.
- * - Never allows negative balances or duplicate deductions.
- * - Never charges for silence or untranslated same-language audio.
+ * Records real translation usage without changing a wallet balance.
  */
-export async function recordTesterTranslationUsage(input: {
+export async function recordUnbilledTranslationUsage(input: {
   payerUserId: string;
   roomId: string;
   speakerUserId: string;
@@ -1262,45 +1257,65 @@ export async function recordTesterTranslationUsage(input: {
   deduplicated: boolean;
   estimatedProviderCostUsd: number;
 }> {
-  if (!hasSupabaseServer()) {
-    throw new Error("Persistent tester usage requires Supabase configuration.");
+  const cost = Number(Math.max(0, input.estimatedProviderCostUsd ?? 0).toFixed(5));
+
+  if (hasSupabaseServer()) {
+    const rows = await sbRest("rpc/record_unbilled_translation_usage", "POST", {
+      p_payer_user_id: input.payerUserId,
+      p_room_id: input.roomId,
+      p_speaker_user_id: input.speakerUserId,
+      p_listener_user_id: input.listenerUserId,
+      p_active_seconds: Math.max(0, Math.round(input.activeSpeechSeconds)),
+      p_streams: Math.max(0, Math.floor(input.distinctTranslatedStreams)),
+      p_idempotency_key: input.idempotencyKey,
+      p_source_language: input.sourceLanguage ?? "auto",
+      p_target_language: input.targetLanguage ?? "multi",
+      p_model_used: input.modelUsed ?? "gpt-realtime-translate",
+      p_provider_session_id: input.providerSessionId ?? null,
+      p_provider_audio_seconds: Math.max(0, input.providerAudioSeconds ?? 0),
+      p_audio_input_tokens: Math.max(0, Math.floor(input.audioInputTokens ?? 0)),
+      p_audio_output_tokens: Math.max(0, Math.floor(input.audioOutputTokens ?? 0)),
+      p_text_input_tokens: Math.max(0, Math.floor(input.textInputTokens ?? 0)),
+      p_text_output_tokens: Math.max(0, Math.floor(input.textOutputTokens ?? 0)),
+      p_estimated_provider_cost_usd: cost,
+      p_first_audio_latency_ms: input.firstAudioLatencyMs ?? null,
+      p_total_latency_ms: input.totalLatencyMs ?? null,
+      p_reconnected: Boolean(input.reconnected),
+    });
+    const first = Array.isArray(rows) ? rows[0] : rows;
+    if (!first || typeof first !== "object") {
+      throw new Error("Supabase did not confirm translation usage recording.");
+    }
+    return {
+      recorded: Boolean(first.recorded),
+      deduplicated: Boolean(first.deduplicated),
+      estimatedProviderCostUsd: cost,
+    };
   }
-  const rows = await sbRest("rpc/record_tester_translation_usage", "POST", {
-    p_payer_user_id: input.payerUserId,
-    p_room_id: input.roomId,
-    p_speaker_user_id: input.speakerUserId,
-    p_listener_user_id: input.listenerUserId,
-    p_active_seconds: Math.max(0, Math.min(300, Math.round(input.activeSpeechSeconds))),
-    p_streams: Math.max(0, Math.floor(input.distinctTranslatedStreams)),
-    p_idempotency_key: input.idempotencyKey,
-    p_source_language: input.sourceLanguage ?? "auto",
-    p_target_language: input.targetLanguage ?? "multi",
-    p_model_used: input.modelUsed ?? "gpt-realtime-translate",
-    p_provider_session_id: input.providerSessionId ?? null,
-    p_provider_audio_seconds: Math.max(0, input.providerAudioSeconds ?? 0),
-    p_audio_input_tokens: Math.max(0, Math.floor(input.audioInputTokens ?? 0)),
-    p_audio_output_tokens: Math.max(0, Math.floor(input.audioOutputTokens ?? 0)),
-    p_text_input_tokens: Math.max(0, Math.floor(input.textInputTokens ?? 0)),
-    p_text_output_tokens: Math.max(0, Math.floor(input.textOutputTokens ?? 0)),
-    p_estimated_provider_cost_usd: Math.max(
-      0,
-      input.estimatedProviderCostUsd ?? 0
-    ),
-    p_first_audio_latency_ms: input.firstAudioLatencyMs ?? null,
-    p_total_latency_ms: input.totalLatencyMs ?? null,
-    p_reconnected: Boolean(input.reconnected),
+
+  if (localAuth.usedIdempotencyKeys.has(input.idempotencyKey)) {
+    return { recorded: false, deduplicated: true, estimatedProviderCostUsd: cost };
+  }
+  localAuth.usedIdempotencyKeys.add(input.idempotencyKey);
+  const now = new Date();
+  const createdAt = now.toISOString();
+  localAuth.usageMetrics.unshift({
+    roomId: input.roomId,
+    payerUserId: input.payerUserId,
+    activeSpeechSeconds: Math.max(0, Math.round(input.activeSpeechSeconds)),
+    sourceLanguage: input.sourceLanguage ?? "auto",
+    targetLanguage: input.targetLanguage ?? "multi",
+    modelUsed: input.modelUsed ?? "gpt-realtime-translate",
+    providerAudioSeconds: Math.max(0, input.providerAudioSeconds ?? 0),
+    billedSeconds: 0,
+    estimatedProviderCostUsd: cost,
+    firstAudioLatencyMs: input.firstAudioLatencyMs ?? null,
+    reconnected: Boolean(input.reconnected),
+    date: createdAt.slice(0, 10),
+    month: createdAt.slice(0, 7),
+    createdAt,
   });
-  const first = Array.isArray(rows) ? rows[0] : rows;
-  if (!first || typeof first !== "object") {
-    throw new Error("Supabase did not confirm tester usage recording.");
-  }
-  return {
-    recorded: Boolean(first.recorded),
-    deduplicated: Boolean(first.deduplicated),
-    estimatedProviderCostUsd: Number(
-      Math.max(0, input.estimatedProviderCostUsd ?? 0).toFixed(5)
-    ),
-  };
+  return { recorded: true, deduplicated: false, estimatedProviderCostUsd: cost };
 }
 
 export async function consumeTranslationSeconds(

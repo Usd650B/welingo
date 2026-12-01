@@ -34,8 +34,6 @@ export function MinutesView() {
   const [paymentProvider, setPaymentProvider] = useState<string>("sandbox");
   const [paymentsConfigured, setPaymentsConfigured] = useState(true);
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
-  const [testingMode, setTestingMode] = useState(false);
-  const [testerAccess, setTesterAccess] = useState(false);
   const [customUsd, setCustomUsd] = useState("7.50");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -49,8 +47,6 @@ export function MinutesView() {
       .then((data) => {
         if (!alive) return;
         if (data.profile) setProfile(data.profile);
-        setTestingMode(data.testingMode === true);
-        setTesterAccess(data.testerAccess === true);
         if (Array.isArray(data.transactions)) setTransactions(data.transactions);
         if (Array.isArray(data.payments)) setPayments(data.payments);
         if (data.launchStage === "prelaunch" || data.launchStage === "live") {
@@ -150,9 +146,7 @@ export function MinutesView() {
               My minutes &amp; plans
             </h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              {testingMode
-                ? "Payments are paused while authorized testers validate live voice translation."
-                : "Registration is free. Translation requires purchased minutes or an active subscription."}
+              Payments are paused. No purchase is required to join or start a conversation.
             </p>
           </div>
 
@@ -446,17 +440,6 @@ export function MinutesView() {
             </div>
           </section>
 
-          {testingMode && (
-            <p
-              role="status"
-              className="rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-4 py-3 text-sm text-[var(--text-secondary)]"
-            >
-              {testerAccess
-                ? "Your authorized tester access enables real translation without wallet debits. Usage and provider costs are recorded; each test conversation is limited by the server."
-                : "Translation testing is restricted to accounts on the server-side tester allowlist."}
-            </p>
-          )}
-
           {/* Transparent Metering Note */}
           <p className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
             <Info
@@ -464,11 +447,8 @@ export function MinutesView() {
               strokeWidth={1.8}
             />
             <span>
-              A translation minute represents metered translated audio usage.
-              Participants use their personal balances by default, or may
-              explicitly sponsor another participant using purchased minutes.
-              Silence and original audio that does not require translation are
-              never charged.
+              Payments are temporarily disabled. Existing balances and billing
+              records are preserved for a future payment integration.
             </span>
           </p>
 

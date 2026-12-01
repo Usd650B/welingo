@@ -1,4 +1,4 @@
-import { arePaymentsEnabled, isTestingMode } from "./app-mode";
+import { arePaymentsEnabled } from "./app-mode";
 
 /**
  * Central startup & runtime environment validation.
@@ -73,7 +73,7 @@ export function validateServerEnv(): EnvDiagnostics {
   const paymentProvider = getPaymentProviderName();
   let paymentMissing: string[] = [];
   const paymentFeatureEnabled = arePaymentsEnabled();
-  if (!paymentFeatureEnabled || isTestingMode()) {
+  if (!paymentFeatureEnabled) {
     paymentMissing = [];
   } else if (paymentProvider === "sandbox" && process.env.NODE_ENV === "test") {
     paymentMissing = [];

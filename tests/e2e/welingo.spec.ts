@@ -74,7 +74,7 @@ test("Landing Page, Business Inquiry -> Admin Dashboard & Organization Creation"
   }
 });
 
-test("Real Checkout -> Signed Webhook (Success & Failure) -> 1-to-1 QR Conversation", async ({
+test("Payment-free 1-to-1 QR Conversation", async ({
   browser,
 }) => {
   const touristCtx = await browser.newContext({
@@ -94,42 +94,18 @@ test("Real Checkout -> Signed Webhook (Success & Failure) -> 1-to-1 QR Conversat
     await expect(touristPage.getByTestId("minutes-balance")).toHaveText("0 min");
     await expect(touristPage.getByText(/\$100/)).toHaveCount(0);
 
-    // Test FAILED payment path -> redirects to /payments/failure, balance stays 0 min
-    await touristPage.getByRole("button", { name: "$3 20 min" }).click();
-    await touristPage.waitForURL(/\/payments\/sandbox\//);
-    await touristPage.getByTestId("sandbox-pay-fail").click();
-    await touristPage.waitForURL(/\/payments\/failure/);
     await expect(
-      touristPage.getByRole("heading", { name: "Payment unsuccessful" })
+      touristPage.getByText("Payments are paused. No purchase is required to join or start a conversation.")
     ).toBeVisible();
+    await expect(touristPage.getByRole("button", { name: "Checkout" })).toHaveCount(0);
 
-    await touristPage.goto("/minutes");
-    await expect(touristPage.getByTestId("minutes-balance")).toHaveText("0 min");
-
-    // Test VERIFIED payment path -> HMAC-signed webhook -> /payments/success -> 20 min credited!
-    await touristPage.getByRole("button", { name: "$3 20 min" }).click();
-    await touristPage.waitForURL(/\/payments\/sandbox\//);
-    await touristPage.getByTestId("sandbox-pay-confirm").click();
-    await touristPage.waitForURL(/\/payments\/success/);
-    await expect(
-      touristPage.getByRole("heading", { name: "Payment confirmed" })
-    ).toBeVisible();
-    await expect(touristPage.getByTestId("payment-success-balance")).toHaveText("20 min");
-
-    // Go to App Home (/talk) -> 1-tap Start conversation -> explicit sponsor switch -> QR join
+    // Start a conversation and let the second device join directly from its QR invitation.
     await touristPage.goto("/talk");
     await expect(
       touristPage.getByRole("heading", { name: "Who are we talking to today?" })
     ).toBeVisible();
     await touristPage.getByTestId("start-conversation-card").click();
     await expect(touristPage.getByRole("heading", { name: "Let's talk." })).toBeVisible();
-
-    const sponsorSwitch = touristPage.getByRole("switch", {
-      name: "Sponsor guest minutes",
-    });
-    await expect(sponsorSwitch).toHaveAttribute("aria-checked", "false");
-    await sponsorSwitch.click();
-    await expect(sponsorSwitch).toHaveAttribute("aria-checked", "true");
 
     const inviteUrl = (await touristPage.getByTestId("invite-url").textContent())?.trim();
     expect(inviteUrl).toContain("/join/");

@@ -20,8 +20,10 @@ import { BrandLogo } from "./BrandLogo";
 import { LANGUAGE_LIST, type LanguageCode } from "../lib/languages";
 import type { AuthProviderStatus } from "../lib/auth-providers";
 import type { PublicAppConfig } from "../lib/config";
+import { getSupabaseBrowserClient } from "../lib/supabase-browser";
 import {
   AuthApiError,
+  bindSupabaseSession,
   friendlyAuthError,
   registerFreeProfile,
   requestPasswordReset,
@@ -71,37 +73,27 @@ function GoogleMark() {
 }
 
 function LoginFormContent({
-  config,
   providers,
 }: {
-  config: PublicAppConfig;
   providers: AuthProviderStatus;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const intentParam = searchParams.get("intent") || "";
   const modeParam = searchParams.get("mode") || "";
   const nextParam = searchParams.get("next") || "";
   const urlError = searchParams.get("error") || "";
 
-  const isEarlyAccess =
-    config.appMode === "PRELAUNCH" || intentParam === "early-access";
   const nextPath =
     nextParam.startsWith("/") &&
     !nextParam.startsWith("//") &&
     !nextParam.startsWith("/login")
       ? nextParam
-      : isEarlyAccess
-      ? "/early-access"
       : "/talk";
 
-  const signInContext = {
-    next: nextPath,
-    ...(isEarlyAccess ? { intent: "early-access" as const } : {}),
-  };
+  const signInContext = { next: nextPath };
 
   const [authMode, setAuthMode] = useState<AuthMode>(
-    modeParam === "signup" || isEarlyAccess ? "signup" : "signin"
+    modeParam === "signup" ? "signup" : "signin"
   );
   const [otpStep, setOtpStep] = useState<"email" | "code">("email");
 
@@ -134,6 +126,32 @@ function LoginFormContent({
     urlError ? ERROR_MESSAGES[urlError] || friendlyAuthError(urlError) : ""
   );
   const [errorCode, setErrorCode] = useState<string>("");
+
+  useEffect(() => {
+    if (urlError) return;
+    let active = true;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    void supabase.auth
+      .getSession()
+      .then(async ({ data, error: sessionError }) => {
+        if (sessionError) throw sessionError;
+        const session = data.session;
+        if (!session || session.user.is_anonymous) return;
+        const redirectTo = await bindSupabaseSession(session, { next: nextPath });
+        if (!active) return;
+        router.replace(redirectTo);
+        router.refresh();
+      })
+      .catch((err) => {
+        if (active) setError(friendlyAuthError(err));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [nextPath, router, urlError]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -337,18 +355,6 @@ function LoginFormContent({
       if (typeof window !== "undefined") {
         localStorage.setItem("wl-lang", preferredLanguage);
       }
-      if (isEarlyAccess) {
-        await fetch("/api/early-access", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            fullName: displayName,
-            email,
-            preferredLanguage,
-            country,
-          }),
-        }).catch(() => {});
-      }
       router.push(nextPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
@@ -362,9 +368,7 @@ function LoginFormContent({
       : authMode === "otp" && otpStep === "code"
       ? "Check your inbox"
       : authMode === "signup"
-      ? isEarlyAccess
-        ? "Join WeLingo early access"
-        : "Create your account"
+      ? "Create your account"
       : "Welcome to WeLingo";
 
   const subtitle =
@@ -1028,7 +1032,6 @@ function LoginFormContent({
 }
 
 export function LoginView({
-  config,
   providers,
 }: {
   config: PublicAppConfig;
@@ -1042,7 +1045,7 @@ export function LoginView({
         </div>
       }
     >
-      <LoginFormContent config={config} providers={providers} />
+      <LoginFormContent providers={providers} />
     </Suspense>
   );
 }

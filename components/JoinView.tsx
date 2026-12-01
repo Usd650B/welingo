@@ -31,7 +31,6 @@ export function JoinView({
   const [selectedLanguage, setSelectedLanguage] = useState<LanguageCode | null>(
     null
   );
-  const [guestName, setGuestName] = useState("");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -56,9 +55,6 @@ export function JoinView({
           userProfile?.preferredLanguage ??
           (isLanguageCode(savedLocal) ? savedLocal : null);
         setSelectedLanguage(resolvedLang);
-        if (userProfile?.displayName) {
-          setGuestName(userProfile.displayName);
-        }
       } catch (err) {
         if (alive) {
           setError(
@@ -84,13 +80,9 @@ export function JoinView({
       if (typeof window !== "undefined") {
         localStorage.setItem("wl-lang", chosenLang);
       }
-      const trimmedName = guestName.trim();
-      await saveProfile({
-        preferredLanguage: chosenLang,
-        ...(trimmedName && !profile?.displayName
-          ? { displayName: trimmedName }
-          : {}),
-      }).catch(() => {});
+      if (profile && !profile.preferredLanguage) {
+        await saveProfile({ preferredLanguage: chosenLang }).catch(() => {});
+      }
 
       if (typeof window !== "undefined" && typeof AudioContext !== "undefined") {
         try {
@@ -105,7 +97,6 @@ export function JoinView({
       const snap = await roomApi<Snapshot>("join", {
         token,
         language: chosenLang,
-        ...(trimmedName ? { name: trimmedName } : {}),
       });
       sessionStorage.setItem("wl-active-room", snap.room.id);
       setSnapshot(snap);
@@ -168,8 +159,6 @@ export function JoinView({
       (typeof window !== "undefined" &&
         isLanguageCode(localStorage.getItem("wl-lang")))
   );
-  const hasSavedName = Boolean(profile?.displayName);
-
   return (
     <div
       className="flex min-h-svh flex-col items-center justify-center bg-[var(--bg-main)] px-5 py-8 text-[var(--text-primary)]"
@@ -237,22 +226,6 @@ export function JoinView({
                 value={selectedLanguage}
                 onSelect={(lang) => setSelectedLanguage(lang)}
               />
-
-              {!hasSavedName && (
-                <label className="block pt-1">
-                  <span className="text-xs font-medium text-[var(--text-secondary)]">
-                    Your name (optional)
-                  </span>
-                  <input
-                    type="text"
-                    maxLength={48}
-                    value={guestName}
-                    onChange={(e) => setGuestName(e.target.value)}
-                    placeholder="e.g. Juma"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-                  />
-                </label>
-              )}
 
               <button
                 type="button"

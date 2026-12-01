@@ -80,8 +80,7 @@ export function getConfiguredAppMode(): AppMode {
 }
 
 export function getLaunchStage(): LaunchStage {
-  const mode = getConfiguredAppMode();
-  return mode === "PRELAUNCH" ? "prelaunch" : "live";
+  return "live";
 }
 
 export function getAppSettingsSync(): AppSettingsState {
@@ -306,7 +305,7 @@ export function _resetAppSettingsForTesting() {
 }
 
 export type PublicAppConfig = {
-  deploymentMode: "testing" | "production";
+  deploymentMode: "production";
   paymentsEnabled: boolean;
   mode: "live" | "demo";
   appMode: AppMode;
@@ -335,8 +334,9 @@ function buildPublicConfig(
 ): PublicAppConfig {
   const env = validateServerEnv();
   const mode = process.env.WELINGO_MODE === "live" ? "live" : "demo";
-  const launchStage: LaunchStage =
-    settings.appMode === "PRELAUNCH" ? "prelaunch" : "live";
+  const launchStage: LaunchStage = "live";
+  const publicAppMode: AppMode =
+    settings.appMode === "MAINTENANCE" ? "MAINTENANCE" : "LIVE";
 
   const availableOutputs = getAvailableOutputLanguages({
     enabledLanguages: settings.enabledLanguages,
@@ -350,7 +350,7 @@ function buildPublicConfig(
     deploymentMode: getDeploymentMode(),
     paymentsEnabled: arePaymentsEnabled() && env.payments.configured,
     mode,
-    appMode: settings.appMode,
+    appMode: publicAppMode,
     launchStage,
     launchDateIso: settings.launchDateIso,
     launchTimezone: settings.launchTimezone,

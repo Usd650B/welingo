@@ -44,17 +44,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   ]);
 
   if (profile && !profile.isGuest) {
-    const intent = firstParam(params.intent);
     const next = firstParam(params.next);
-    const fallback =
-      config.appMode === "PRELAUNCH" || intent === "early-access"
-        ? "/early-access"
-        : "/talk";
-    redirect(
-      config.appMode === "PRELAUNCH"
-        ? "/early-access"
-        : safeDestination(next, fallback)
-    );
+    redirect(safeDestination(next, "/talk"));
   }
 
   return <LoginView config={config} providers={providers} />;

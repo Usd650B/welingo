@@ -17,9 +17,5 @@ export default async function TalkPage() {
     }
   }
 
-  if (config.appMode === "PRELAUNCH") {
-    redirect("/early-access");
-  }
-
   return <HomeView config={config} />;
 }

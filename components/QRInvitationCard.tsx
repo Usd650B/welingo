@@ -16,17 +16,11 @@ import { BrandLogo } from "./BrandLogo";
 export function QRInvitationCard({
   inviteToken,
   hostName,
-  canSponsor = false,
-  sponsorshipEnabled = false,
-  onToggleSponsor,
   busy = false,
   onBack,
 }: {
   inviteToken: string;
   hostName?: string;
-  canSponsor?: boolean;
-  sponsorshipEnabled?: boolean;
-  onToggleSponsor?: (enabled: boolean) => void;
   busy?: boolean;
   onBack: () => void;
 }) {
@@ -131,38 +125,6 @@ export function QRInvitationCard({
         <p data-testid="invite-url" className="sr-only">
           {inviteUrl}
         </p>
-
-        {/* Explicit optional sponsorship toggle (OFF by default) */}
-        {canSponsor && onToggleSponsor && (
-          <div className="mt-5 flex w-full max-w-[320px] items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-left">
-            <div>
-              <p className="text-xs font-medium text-[var(--text-primary)]">
-                Sponsor guest&apos;s minutes
-              </p>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                Optional · Use your minutes to cover their translation
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-label="Sponsor guest minutes"
-              aria-checked={sponsorshipEnabled}
-              onClick={() => onToggleSponsor(!sponsorshipEnabled)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                sponsorshipEnabled
-                  ? "bg-[var(--brand)]"
-                  : "bg-[var(--border-subtle)]"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                  sponsorshipEnabled ? "translate-x-6" : "translate-x-1"
-                }`}
-              />
-            </button>
-          </div>
-        )}
 
         {/* Calm waiting indicator */}
         <div className="mt-6 inline-flex items-center gap-2.5 text-sm text-[var(--text-secondary)]">

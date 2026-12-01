@@ -5,6 +5,71 @@ import { getDeploymentMode, arePaymentsEnabled } from "../../../lib/app-mode";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+type TranslationAvailability = {
+  available: boolean;
+  message: string | null;
+};
+
+async function checkTranslationAvailability(
+  liveMode: boolean,
+  emergencyShutdown: boolean
+): Promise<TranslationAvailability> {
+  if (emergencyShutdown) {
+    return {
+      available: false,
+      message: "Translation is temporarily paused. Please try again later.",
+    };
+  }
+  if (!liveMode) {
+    return {
+      available: false,
+      message: "Real-time translation is not configured for this deployment.",
+    };
+  }
+
+  const workerUrl = process.env.WORKER_URL?.replace(/\/$/, "");
+  if (!workerUrl) {
+    return {
+      available: false,
+      message: "The translation service is temporarily offline. Please try again shortly.",
+    };
+  }
+
+  try {
+    const response = await fetch(`${workerUrl}/health`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) throw new Error(`Worker health returned ${response.status}`);
+    const status = (await response.json()) as {
+      ready?: boolean;
+      openAIBudget?: { remainingUsd?: number };
+    };
+    if (!status.ready) {
+      return {
+        available: false,
+        message: "The translation service is temporarily offline. Please try again shortly.",
+      };
+    }
+    if (
+      typeof status.openAIBudget?.remainingUsd === "number" &&
+      status.openAIBudget.remainingUsd <
+        (Number(process.env.OPENAI_TURN_RESERVATION_USD) || 0.3)
+    ) {
+      return {
+        available: false,
+        message: "Translation is paused because today's AI usage limit has been reached. Please try again tomorrow.",
+      };
+    }
+    return { available: true, message: null };
+  } catch {
+    return {
+      available: false,
+      message: "The translation service is temporarily offline. Please try again shortly.",
+    };
+  }
+}
+
 async function checkSupabaseConnection(): Promise<{
   connected: boolean;
   plansSeeded: number;
@@ -39,9 +104,15 @@ export async function GET() {
     loadAppSettings(),
   ]);
   const env = validateServerEnv();
-  const dbCheck = env.supabase.configured
-    ? await checkSupabaseConnection()
-    : { connected: false, plansSeeded: 0 };
+  const [dbCheck, translationAvailability] = await Promise.all([
+    env.supabase.configured
+      ? checkSupabaseConnection()
+      : Promise.resolve({ connected: false, plansSeeded: 0 }),
+    checkTranslationAvailability(
+      cfg.mode === "live" && env.livekit.configured && env.aiProviders.configured,
+      settings.emergencyTranslationShutdown
+    ),
+  ]);
 
   return Response.json(
     {
@@ -50,8 +121,9 @@ export async function GET() {
       environment: env.environment,
       deploymentMode: getDeploymentMode(),
       paymentsEnabled: arePaymentsEnabled() && env.payments.configured,
+      translationAvailability,
       mode: cfg.mode,
-      appMode: settings.appMode,
+      appMode: cfg.appMode,
       emergencyTranslationShutdown: settings.emergencyTranslationShutdown,
       subsystems: {
         supabase: env.supabase.configured,

@@ -19,7 +19,7 @@ WeLingo separates stateless web/API traffic from persistent real-time audio proc
 
 ## 2. Business Model & Single Authoritative Pricing (`lib/billing.ts`)
 
-**Free registration. Paid translation.** New accounts always start with **0 translation seconds** (`INITIAL_WALLET_SECONDS = 0`).
+**Public access, payments paused.** Accounts still start with **0 wallet seconds**; conversations do not require a wallet balance while payments are disabled. The pricing and wallet systems remain in place for later integration.
 
 - **WeLingo Personal**:
   - **Starter**: `$10/month` · 80 translation minutes (`4,800s`) · 1-to-1 & groups up to 4
@@ -40,24 +40,21 @@ npm run dev
 
 Visit `http://localhost:3000` (Landing Page), `/talk` (App Dashboard), `/minutes` (Wallet & Checkout), `/settings`, `/pricing`, `/early-access`, and `/admin`.
 
-### Authorized MVP testing mode
+### Public, payment-free access
 
-Set these server-side variables in Vercel and the local `.env.local` as applicable:
+Keep payments disabled while the public application is available:
 
 ```env
-APP_MODE=testing
 PAYMENTS_ENABLED=false
-APP_TESTER_EMAILS=tester1@example.com,tester2@example.com
-TEST_CONVERSATION_MAX_MINUTES=5
 OPENAI_DAILY_BUDGET_USD=1
 MAX_CONCURRENT_SESSIONS=1
 ```
 
-`APP_TESTER_EMAILS` is a comma-separated email allowlist; `ADMIN_EMAILS` are also eligible. The allowlist is never sent to the browser. Users can register and sign in without paying, but only allowlisted accounts can create, preview, or join rooms in testing mode. Server APIs—not client flags—enforce access. Wallet balances are not credited or debited for testers; speech duration, model, and provider cost are recorded as `test_mode` usage with zero billed seconds.
+Visitors may register, create conversations, and join invitation links. QR guests receive isolated Supabase anonymous sessions without creating a full account. Wallet balances are neither required nor debited; translation duration, model, and provider cost are recorded for operational usage.
 
-Rooms expire after at most five minutes. Administrators may lower `TEST_CONVERSATION_MAX_MINUTES` (1–5); the server will not allow it to exceed five minutes. The local worker also closes idle streams, limits concurrent OpenAI sessions, and enforces the `$1/day` estimated provider budget. These app-side estimates do not replace an OpenAI project billing limit. No sandbox checkout or payment webhook is processed while payments are disabled. The pricing pages and billing data remain intact.
+Rooms use the regular server-configured duration. The local worker closes idle streams, limits concurrent OpenAI sessions, and enforces the `$1/day` estimated provider budget. These app-side estimates do not replace an OpenAI project billing limit. Checkout and sandbox payment simulation remain disabled; pricing pages and billing data are preserved for later integration.
 
-Testing usage requires migration `008_testing_mode_usage.sql`. Apply pending migrations with `supabase link --project-ref <your-project-ref>` and `supabase db push`. Register and sign in with an allowlisted email on each phone before scanning or joining a QR invitation.
+Unbilled usage records require migrations `008_testing_mode_usage.sql` and `009_unbilled_translation_usage.sql`. Apply pending migrations with `supabase link --project-ref <your-project-ref>` and `supabase db push`. Enable Anonymous Sign-Ins in Supabase Auth for QR guests.
 
 ---
 
@@ -82,9 +79,10 @@ Testing usage requires migration `008_testing_mode_usage.sql`. Apply pending mig
 1. In Google Cloud Console, create an **OAuth 2.0 Web Client ID** and add your Supabase callback URL (`https://<project-ref>.supabase.co/auth/v1/callback`).
 2. In **Supabase → Authentication → Providers → Google**, enable Google and paste your Google Client ID and Client Secret.
 3. In **Supabase → Authentication → Providers → Anonymous Sign-Ins**, enable Anonymous Sign-Ins (for temporary QR guests without forcing registration).
-4. In **Supabase → Authentication → URL Configuration → Redirect URLs**, add:
+4. In **Supabase → Authentication → URL Configuration**, set the site URL to `https://welingo.vercel.app` and add these Redirect URLs:
    - `http://localhost:3000/auth/callback`
-   - `https://<your-production-domain>/auth/callback`
+   - `https://welingo.vercel.app/auth/callback`
+   - `https://*.vercel.app/auth/callback` *(optional for preview deployments)*
 
 ---
 
@@ -123,7 +121,7 @@ WeLingo uses a modular adapter (`lib/payments-server.ts`) and **never credits wa
   2. In Flutterwave Dashboard → Settings → Webhooks, set URL to `https://<your-domain>/api/payments/webhook` and set Secret Hash to match `FLUTTERWAVE_WEBHOOK_HASH`.
   3. Every webhook event is double-verified server-side against Flutterwave's `/v3/transactions/{id}/verify` API before crediting the wallet.
 - **Stripe (Optional for US/UK/EU entity)**: Set `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and point Stripe webhook `checkout.session.completed` / `payment_intent.payment_failed` to `https://<your-domain>/api/payments/webhook`.
-- **Sandbox**: Sandbox transaction simulation is disabled during MVP testing. Checkout and webhooks require `APP_MODE=production`, `PAYMENTS_ENABLED=true`, and valid real-gateway credentials.
+- **Paused**: Set `PAYMENTS_ENABLED=false` to hide checkout and reject payment API requests. Conversations never require wallet balance or payment credentials.
 
 ---
 
@@ -144,7 +142,7 @@ For Windows MVP testing, follow [worker-node/README.md](./worker-node/README.md)
 ## 11. Vercel Deployment & Scheduled Cleanup
 
 1. Import the repository into Vercel and set all environment variables from `.env.example`.
-2. Set `WELINGO_ENV=production`, `WELINGO_MODE=live`, `APP_MODE=testing`, and `PAYMENTS_ENABLED=false` for the MVP test period. Keep the existing `WELINGO_APP_MODE` as the separate commercial launch setting.
+2. Set `WELINGO_ENV=production`, `WELINGO_MODE=live`, `WELINGO_APP_MODE=LIVE`, and `PAYMENTS_ENABLED=false`.
 3. Configure `ADMIN_ACCESS_TOKEN` and/or `ADMIN_EMAILS`, plus `CRON_SECRET`.
 4. Schedule a periodic call (e.g. every 5 minutes via Vercel Cron or external scheduler) to `POST https://<your-domain>/api/cron/cleanup` with header `Authorization: Bearer <CRON_SECRET>` to release expired usage reservations and stale rooms.
 
@@ -168,7 +166,7 @@ npm run e2e          # Playwright E2E + 8-viewport responsive matrix (320px–19
 - [ ] All 4 Supabase SQL migrations applied and RLS verified enabled on every table.
 - [ ] `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_API_SECRET`, `WORKER_AUTH_SECRET`, payment secrets, and `CRON_SECRET` set as server-only secrets (never `NEXT_PUBLIC_*`).
 - [ ] Webhook signature verification verified with live provider secret (`FLUTTERWAVE_WEBHOOK_HASH` or `STRIPE_WEBHOOK_SECRET`).
-- [ ] `PAYMENT_PROVIDER` set to `flutterwave` or `stripe` (not `sandbox`) before flipping `WELINGO_APP_MODE=LIVE`.
+- [ ] Keep `PAYMENTS_ENABLED=false` until a real payment gateway is configured and intentionally re-enabled.
 - [ ] Emergency translation kill switch and global daily/monthly provider spend caps tested in `/admin`.
 - [ ] Two physical mobile phones tested over HTTPS with ordinary wired and Bluetooth earphones for both 1-on-1 and Group speech-to-speech translation.
 # WeLingo

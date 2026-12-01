@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { isLanguageCode } from "../../../lib/languages";
-import { isAuthorizedTesterEmail, isTestingMode } from "../../../lib/app-mode";
 import {
   buildSessionCookie,
   deleteUserAccount,
@@ -44,21 +43,10 @@ const LocalDevRegisterSchema = z.object({
 export async function GET(request: Request) {
   const headers = new Headers({ "Cache-Control": "private, no-store" });
   try {
-    const identity = await resolveIdentity(request, {
-      allowGuestFallback: !hasSupabaseServer(),
-    });
+    const identity = await resolveIdentity(request);
     if (identity.cookie) headers.set("Set-Cookie", identity.cookie);
     const profile = await getUserProfile(identity.id);
-    return Response.json(
-      {
-        profile: {
-          ...profile,
-          testerAccess:
-            isTestingMode() && isAuthorizedTesterEmail(profile.email),
-        },
-      },
-      { headers }
-    );
+    return Response.json({ profile }, { headers });
   } catch (err) {
     const msg =
       err instanceof Error ? err.message : "Could not load profile.";
@@ -74,9 +62,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const headers = new Headers({ "Cache-Control": "private, no-store" });
   try {
-    const identity = await resolveIdentity(request, {
-      allowGuestFallback: !hasSupabaseServer(),
-    });
+    const identity = await resolveIdentity(request);
     if (identity.cookie) headers.set("Set-Cookie", identity.cookie);
     const raw = await request.text();
     if (raw.length > 2048) {
@@ -93,16 +79,7 @@ export async function PATCH(request: Request) {
       );
     }
     const profile = await updateUserProfile(identity.id, parsed.data);
-    return Response.json(
-      {
-        profile: {
-          ...profile,
-          testerAccess:
-            isTestingMode() && isAuthorizedTesterEmail(profile.email),
-        },
-      },
-      { headers }
-    );
+    return Response.json({ profile }, { headers });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Could not save profile.";
     const status = msg.includes("Authentication required") ? 401 : 400;

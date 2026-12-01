@@ -38,7 +38,7 @@ async function checkTranslationAvailability(
   try {
     const response = await fetch(`${workerUrl}/health`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error(`Worker health returned ${response.status}`);
     const status = (await response.json()) as {
@@ -62,7 +62,8 @@ async function checkTranslationAvailability(
       };
     }
     return { available: true, message: null };
-  } catch {
+  } catch (error) {
+    console.warn("Translation worker health check failed.", error);
     return {
       available: false,
       message: "The translation service is temporarily offline. Please try again shortly.",

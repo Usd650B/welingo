@@ -538,7 +538,22 @@ export async function handleRoom(req: Request, input: Input) {
     return { body: preview };
   }
 
-  const identity = await resolveIdentity(req);
+  let identity: Awaited<ReturnType<typeof resolveIdentity>>;
+  try {
+    identity = await resolveIdentity(req);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes("Enable Anonymous Sign-Ins in Supabase Auth")
+    ) {
+      fail(
+        "Guest joining is disabled. Enable Anonymous Sign-Ins in Supabase Auth, then try this invitation again.",
+        503,
+        { code: "GUEST_ACCESS_DISABLED" }
+      );
+    }
+    throw error;
+  }
   const { id, cookie, sessionHash } = identity;
   await checkRateLimit(`guest:${id}`, 300);
   if (input.action === "create" && identity.isGuest && hasSupabaseServer()) {

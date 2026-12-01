@@ -541,6 +541,12 @@ export async function handleRoom(req: Request, input: Input) {
   const identity = await resolveIdentity(req);
   const { id, cookie, sessionHash } = identity;
   await checkRateLimit(`guest:${id}`, 300);
+  if (input.action === "create" && identity.isGuest && hasSupabaseServer()) {
+    fail(
+      "Sign in to start a conversation. You can still join with an invitation link.",
+      401
+    );
+  }
   const currentProfile = await getUserProfile(id);
   if (currentProfile.accountStatus !== "active") {
     fail("Your account cannot access conversations right now.", 403);
